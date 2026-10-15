@@ -81,43 +81,13 @@ runs:
       shell: bash
       run: echo "CARGO_NET_GIT_FETCH_WITH_CLI=true" >> "$GITHUB_ENV"
 
-    - name: Install DotSlash
+    # codeks 0034: use pinned public release assets rather than the unreliable
+    # github.com/releases/download endpoint on all architectures.
+    - name: Install verified DotSlash
       shell: bash
-      run: |
-        set -euo pipefail
-        version=v0.5.9
-        case "$RUNNER_OS/$RUNNER_ARCH" in
-          Linux/X64)
-            platform=ubuntu-22.04.x86_64
-            sha256=ba6b6908c69db8264efdb8ee32f4906284ea3b77247c611339b5f60160cc5691 ;;
-          Linux/ARM64)
-            platform=ubuntu-22.04.arm64
-            sha256=6e358adfd2125ab3f49967107a60a2683231d4f07f0e136735328fa1f21809b2 ;;
-          macOS/X64|macOS/ARM64)
-            platform=macos
-            sha256=67963df97f5ce512f900a85950add6e883722c3460ee5d752a6e62665fd2f986 ;;
-          Windows/X64)
-            platform=windows
-            sha256=c925840a9bf9105a187cd120278cb023c51dac0cecb3234855152422751b7b41 ;;
-          Windows/ARM64)
-            platform=windows-arm64
-            sha256=43d49d3472808738993ccf95a36dda8cc2869996d9a397bb02bde1e39b16146b ;;
-          *) echo "Unsupported DotSlash runner: $RUNNER_OS/$RUNNER_ARCH" >&2; exit 1 ;;
-        esac
-        asset="dotslash-$platform.$version.tar.gz"
-        destination="$RUNNER_TEMP/install-dotslash/bin"
-        mkdir -p "$destination"
-        cd "$RUNNER_TEMP"
-        curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-          "https://github.com/facebook/dotslash/releases/download/$version/$asset" --output "$asset"
-        if [[ "$RUNNER_OS" == macOS ]]; then
-          echo "$sha256  $asset" | shasum -a 256 --check
-        else
-          echo "$sha256  $asset" | sha256sum --check
-        fi
-        tar xzf "$asset" -C install-dotslash/bin
-        "$destination/dotslash" --version
-        echo "$destination" >> "$GITHUB_PATH"
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python3 .github/scripts/codeks_release_asset.py install-dotslash
 
     - name: Install just
       if: runner.os != 'Windows'
