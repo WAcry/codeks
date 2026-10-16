@@ -409,7 +409,8 @@ client_id = "inactive-client""#,
                 .into_bundle(),
             ),
         )
-        .expect(1)
+        // codeks 0036: saved accounts do not request the default bundle.
+        .expect(0)
         .mount(&server)
         .await;
     Mock::given(method("POST"))
@@ -444,7 +445,7 @@ client_id = "inactive-client""#,
             .chatgpt_user_id("user"),
         AuthCredentialsStoreMode::File,
     )?;
-    // CLI logout must discover the inactive account's policy even without a desktop gate.
+    // codeks 0036: both accounts must still be revoked on logout.
     let mut active = read_auth_json(home.path())?;
     active["other_sessions"] = json!([inactive]);
     std::fs::write(&auth_path, serde_json::to_vec(&active)?)?;
@@ -470,14 +471,7 @@ client_id = "inactive-client""#,
             .stderr(contains("failed to delete enterprise authorization"));
         assert!(home.path().join("auth.json").exists());
     }
-    // Only the inactive login has enterprise authorization during the full logout.
-    std::fs::write(
-        home.path().join("config.toml"),
-        format!(
-            "cli_auth_credentials_store = \"file\"\nchatgpt_base_url = \"{}/backend-api\"\n[features]\nuse_xaa = false\n",
-            server.uri()
-        ),
-    )?;
+    // codeks 0036: keep the explicit IdP so full logout exercises the cleanup failure.
     codex_command(home.path())?
         .current_dir(home.path())
         .env("NO_PROXY", "127.0.0.1,localhost")
