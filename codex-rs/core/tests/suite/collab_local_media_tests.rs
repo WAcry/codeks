@@ -72,7 +72,14 @@ async fn spawn_agent_attaches_executor_relative_local_media() -> Result<()> {
     );
     assert_eq!(
         child_request.message_input_image_urls("user"),
-        vec![format!("data:image/png;base64,{PNG}")]
+        // codeks 0040: compare the sender's image after shared prompt preparation.
+        vec![
+            core_test_support::prepared_image_data_url(
+                &format!("data:image/png;base64,{PNG}"),
+                Some(codex_protocol::models::ImageDetail::Original),
+            )
+            .await?
+        ]
     );
     Ok(())
 }
@@ -140,7 +147,14 @@ async fn collaboration_local_media_obeys_sender_read_and_size_limits() -> Result
         child_requests
             .single_request()
             .message_input_image_urls("user"),
-        vec![format!("data:image/png;base64,{PNG}")]
+        // codeks 0040: compare the sender's image after shared prompt preparation.
+        vec![
+            core_test_support::prepared_image_data_url(
+                &format!("data:image/png;base64,{PNG}"),
+                None,
+            )
+            .await?
+        ]
     );
     let child_request_count = server
         .received_requests()

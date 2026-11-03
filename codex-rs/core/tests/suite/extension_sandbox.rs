@@ -75,6 +75,17 @@ const TINY_PNG_BYTES: &[u8] = &[
 const TINY_PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 const TINY_PNG_DATA_URL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
 
+// codeks 0040: extension output uses the shared prepared image representation.
+fn prepared_tiny_image_url() -> String {
+    codex_utils_image::load_data_url_for_prompt(
+        TINY_PNG_DATA_URL,
+        codex_utils_image::PromptImageMode::HIGH_DETAIL,
+        codex_utils_image::PromptImageDecoder::Legacy,
+    )
+    .expect("prepare tiny image")
+    .into_data_url()
+}
+
 fn image_generation_extensions(
     auth: &CodexAuth,
     resolve_save_root: impl Fn(&Config) -> Option<AbsolutePathBuf> + Send + Sync + 'static,
@@ -121,7 +132,15 @@ async fn image_edits_read_each_reference_from_its_named_environment(windows: boo
     // The two computers have different image bytes, even when the paths match.
     let path = test.config.cwd.join("logo.png");
     image::RgbaImage::new(1, 1).save(path.as_path())?;
-    let local_url = codex_utils_image::data_url_from_bytes("image/png", &std::fs::read(&path)?);
+    // codeks 0040: match the prepared pixels from each environment at the same path.
+    let local_url = codex_utils_image::load_for_prompt_bytes(
+        path.as_path(),
+        std::fs::read(&path)?,
+        codex_utils_image::PromptImageMode::Original,
+    )?
+    .into_data_url();
+    let remote_url = prepared_tiny_image_url();
+    assert_ne!(local_url, remote_url);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("ws://{}", listener.local_addr()?);
     let (shutdown, shutdown_rx) = tokio::sync::oneshot::channel();
@@ -155,9 +174,9 @@ async fn image_edits_read_each_reference_from_its_named_environment(windows: boo
         (
             "combine",
             json!([remote, remote, local]),
-            vec![TINY_PNG_DATA_URL, TINY_PNG_DATA_URL, &local_url],
+            vec![&remote_url, &remote_url, &local_url],
         ),
-        ("edit", json!([remote]), vec![TINY_PNG_DATA_URL]),
+        ("edit", json!([remote]), vec![&remote_url]),
     ] {
         let images: Vec<_> = images.iter().map(|url| json!({"image_url": url})).collect();
         Mock::given(method("POST"))
@@ -221,7 +240,7 @@ async fn image_edits_read_each_reference_from_its_named_environment(windows: boo
         // Even a single reference doesn't choose a workspace for the output.
         assert_eq!(
             request.function_call_output(id)["output"],
-            json!([{"type":"input_image","image_url":TINY_PNG_DATA_URL}])
+            json!([{"type":"input_image","image_url":remote_url}])
         );
     }
     test.codex.flush_rollout().await?;
@@ -729,7 +748,7 @@ async fn extension_tool_uses_granted_turn_permissions_without_host_local_persist
         output["output"][0],
         json!({
             "type": "input_image",
-            "image_url": TINY_PNG_DATA_URL,
+            "image_url": prepared_tiny_image_url(),
         })
     );
     assert_eq!(output["output"].as_array().map(Vec::len), Some(2));
@@ -947,7 +966,7 @@ async fn extension_tool_rebinds_granted_permissions_on_each_turn(
         output["output"][0],
         json!({
             "type": "input_image",
-            "image_url": TINY_PNG_DATA_URL,
+            "image_url": prepared_tiny_image_url(),
         })
     );
 
@@ -976,7 +995,7 @@ async fn extension_tool_rebinds_granted_permissions_on_each_turn(
                 output["output"][0],
                 json!({
                     "type": "input_image",
-                    "image_url": TINY_PNG_DATA_URL,
+                    "image_url": prepared_tiny_image_url(),
                 })
             );
             assert_eq!(
