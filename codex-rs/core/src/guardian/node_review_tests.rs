@@ -141,6 +141,10 @@ async fn node_review_uses_captured_action_settings(
     }
     let requests = responses.requests();
     assert_eq!(requests.len(), 2);
+    // codeks 0040: the review receives the prepared screenshot only when required.
+    let screenshot =
+        core_test_support::prepared_image_data_url(&format!("data:image/png;base64,{IMAGE}"), None)
+            .await?;
     for (request, required) in requests.iter().zip([!first_required, first_required]) {
         let policies = request
             .message_input_texts("developer")
@@ -160,7 +164,7 @@ async fn node_review_uses_captured_action_settings(
         );
         assert_eq!(
             request.message_input_image_urls("user"),
-            vec![format!("data:image/png;base64,{IMAGE}"); usize::from(required)],
+            vec![screenshot.clone(); usize::from(required)],
         );
     }
     Ok(())
