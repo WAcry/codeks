@@ -16,6 +16,8 @@ use image::ImageEncoder;
 use image::ImageFormat;
 use image::ImageReader;
 use image::codecs::jpeg::JpegEncoder;
+use image::codecs::png::CompressionType;
+use image::codecs::png::FilterType as PngFilterType;
 use image::codecs::png::PngEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
@@ -35,6 +37,8 @@ pub const MAX_SANITIZED_IMAGE_BYTES: usize = 79 * 1024 * 1024;
 const MAX_IMAGE_CACHE_BYTES: usize = 64 * 1024 * 1024;
 
 pub mod error;
+// codeks 0040: optimize static PNG inputs before they enter prompt history.
+mod lossless_webp;
 mod sanitizer;
 
 pub use crate::error::ImageProcessingError;
@@ -237,8 +241,14 @@ fn prepare_for_prompt(
     let (width, height) = dynamic.dimensions();
 
     let resized = resize_for_prompt(&dynamic, mode);
-    let target_format = if can_preserve_source_bytes(guessed_format) {
-        if resized.is_none() {
+    let output = resized.as_ref().unwrap_or(&dynamic);
+    let (bytes, output_format) = if resized.is_none() && can_preserve_source_bytes(guessed_format) {
+        // codeks 0040: keep the source cache entry unless a smaller lossless WebP is available.
+        if guessed_format == ImageFormat::Png
+            && let Some(webp) = lossless_webp::smaller_webp(path, &dynamic, file_bytes, metadata)?
+        {
+            (webp, ImageFormat::WebP)
+        } else {
             return Ok(PreparedImage::Source {
                 bytes: Weak::new(),
                 format: guessed_format,
@@ -247,12 +257,15 @@ fn prepare_for_prompt(
                 encoded_len: file_bytes.len(),
             });
         }
-        guessed_format
     } else {
-        ImageFormat::Png
+        let target_format = match guessed_format {
+            // codeks 0040: resized PNGs go directly to lossless WebP.
+            ImageFormat::Png => ImageFormat::WebP,
+            format if can_preserve_source_bytes(format) => format,
+            _ => ImageFormat::Png,
+        };
+        encode_image(output, target_format, metadata)?
     };
-    let output = resized.as_ref().unwrap_or(&dynamic);
-    let (bytes, output_format) = encode_image(output, target_format, metadata)?;
     Ok(PreparedImage::Encoded(EncodedImage {
         bytes: Arc::new(bytes),
         mime: format_to_mime(output_format),
@@ -462,7 +475,12 @@ fn encode_image(
     match target_format {
         ImageFormat::Png => {
             let rgba = image.to_rgba8();
-            let mut encoder = PngEncoder::new(&mut buffer);
+            // codeks 0040: balanced lossless compression avoids unnecessarily large PNG payloads.
+            let mut encoder = PngEncoder::new_with_quality(
+                &mut buffer,
+                CompressionType::Default,
+                PngFilterType::Adaptive,
+            );
             apply_image_metadata(&mut encoder, icc_profile, exif, target_format)?;
             encoder
                 .write_image(
