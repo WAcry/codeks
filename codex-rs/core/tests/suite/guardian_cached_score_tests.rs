@@ -811,7 +811,11 @@ async fn assert_explicit_guardian_routing(
             if !fast_approval {
                 assert_eq!(
                     request.message_input_image_urls("user"),
-                    [GUARDIAN_SCREENSHOT],
+                    // codeks 0040: compare the image representation sent to the model.
+                    [
+                        core_test_support::prepared_image_data_url(GUARDIAN_SCREENSHOT, None)
+                            .await?
+                    ],
                     "Guardian image support after {phase}"
                 );
             }
