@@ -744,11 +744,15 @@ async fn paginated_rollout_images_have_independent_owners_and_follow_resume_feat
         responses::mount_sse_once(&server, sse(vec![ev_completed("resp-resumed")])).await;
     resumed.start_or_steer_turn(image_turn()).await?;
     wait_for_event(&resumed, |event| matches!(event, EventMsg::TurnComplete(_))).await;
+    // codeks 0040: compare prepared images across blob storage and inline persistence.
+    let prepared =
+        core_test_support::prepared_image_data_url(TINY_PNG_DATA_URL, Some(ImageDetail::High))
+            .await?;
     assert_eq!(
         resumed_response
             .single_request()
             .message_input_image_urls("user"),
-        vec![TINY_PNG_DATA_URL.to_string(); 2]
+        vec![prepared.clone(); 2]
     );
     resumed.shutdown_and_wait().await?;
     let rollout = fs::read_to_string(parent_rollout)?;
@@ -756,7 +760,7 @@ async fn paginated_rollout_images_have_independent_owners_and_follow_resume_feat
         .as_ref()
         .and_then(extract_image_url)
         .context("new user image should be persisted")?;
-    assert_eq!(image, TINY_PNG_DATA_URL);
+    assert_eq!(image, prepared);
 
     Ok(())
 }
