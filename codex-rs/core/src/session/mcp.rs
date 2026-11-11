@@ -181,16 +181,16 @@ impl Session {
                     executor_capability_discovery_v2.as_deref(),
                 )
                 .await;
-        let mcp_config = self
+        let (projection, _) = self
             .project_selected_environment_mcp_servers(
                 config,
                 environments,
                 std::future::ready(mcp_projection).boxed(),
+                /*prefetched*/ None,
             )
-            .await
-            .config;
+            .await;
         let runtime_context = self.mcp_runtime_context(environments, &host_fallback_cwd);
-        (mcp_config, runtime_context)
+        (projection.config, runtime_context)
     }
 
     pub(crate) async fn current_mcp_runtime_context(&self) -> McpRuntimeContext {
@@ -285,17 +285,38 @@ impl Session {
                     );
                 }
             }
-            let Some(refresh_invalidation) = self.mcp_refresh.claim(self.thread_id) else {
+            let Some(mut refresh_invalidation) = self.mcp_refresh.claim(self.thread_id) else {
                 return;
             };
             let auth = self.services.auth_manager.auth().await;
             // Keep current MCP authority even when reusing the step's executor inventory.
             let environments = self.services.turn_environments.snapshot().await;
             let desired = self.latest_mcp_desired_state(auth, environments).await;
+            // codeks 0042: a task-only config check can reuse the published runtime without
+            // rediscovering host capabilities. A changed result is used by the same publication.
+            let prefetched = if refresh_invalidation
+                .only_reason(McpRefreshReason::TaskStartedExecutorDiscovery)
+            {
+                let servers = self
+                    .read_executor_mcp_servers(
+                        &desired.config,
+                        &desired.environments,
+                        std::future::ready(()),
+                    )
+                    .await;
+                if self.services.thread_extension_data.get().as_deref() == Some(&servers) {
+                    refresh_invalidation.mark_published();
+                    continue;
+                }
+                Some(servers)
+            } else {
+                None
+            };
             self.publish_mcp_runtime(
                 &desired,
                 self.host_mcp_projection(&desired, captured_executor_discovery_v2)
                     .boxed(),
+                prefetched,
                 Some(self.mcp_elicitation_reviewer()),
             )
             .await;
@@ -441,12 +462,13 @@ impl Session {
         let auth = self.services.auth_manager.auth().await;
         let environments = self.services.turn_environments.snapshot().await;
         let desired = self.latest_mcp_desired_state(auth, environments).await;
-        let mcp_projection = self
+        let (mcp_projection, executor_servers) = self
             .project_selected_environment_mcp_servers(
                 &desired.config,
                 &desired.environments,
                 self.host_mcp_projection(&desired, /*captured_executor_discovery_v2*/ None)
                     .boxed(),
+                /*prefetched*/ None,
             )
             .await;
         let selected_plugins = mcp_projection.selected_plugins.clone();
@@ -468,6 +490,7 @@ impl Session {
             .await;
         self.services.thread_extension_data.insert(selected_plugins);
         if refreshed.is_ok() {
+            self.services.thread_extension_data.insert(executor_servers);
             self.finish_mcp_refresh(refresh_invalidation);
         }
         refreshed
@@ -981,6 +1004,7 @@ impl Session {
                 /*captured_executor_discovery_v2*/ None,
             )
             .boxed(),
+            /*prefetched*/ None,
             elicitation_reviewer,
         )
         .await;
