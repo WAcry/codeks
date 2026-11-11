@@ -110,6 +110,13 @@ pub(super) struct McpRefreshInvalidationGuard<'a> {
     pub(super) published: bool,
 }
 
+impl McpRefreshInvalidationGuard<'_> {
+    // codeks 0042: other invalidation reasons still require a full publication.
+    pub(super) fn only_reason(&self, reason: McpRefreshReason) -> bool {
+        self.reasons.len() == 1 && self.reasons.contains(&reason)
+    }
+}
+
 impl Drop for McpRefreshInvalidationGuard<'_> {
     fn drop(&mut self) {
         if !self.published {

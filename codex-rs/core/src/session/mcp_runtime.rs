@@ -31,6 +31,30 @@ pub(super) struct McpDesiredState {
     pub(super) disabled_plugin_ids: Vec<String>,
 }
 
+// codeks 0042: executor config is independent of the cached V2 plugin inventory.
+#[derive(Default, PartialEq)]
+pub(super) struct ExecutorMcpServers(Vec<McpServerRegistration>);
+
+impl ExecutorMcpServers {
+    pub(super) fn project(
+        &self,
+        mut projection: McpRuntimeProjection,
+        environments: &TurnEnvironmentSnapshot,
+    ) -> McpRuntimeProjection {
+        if !self.0.is_empty() {
+            let mut catalog = projection.config.mcp_server_catalog.to_builder();
+            for registration in &self.0 {
+                catalog.register(registration.clone());
+            }
+            let selections = environments.all_selections();
+            let scope = McpEnvironmentScope::Selected(&selections);
+            projection.config.mcp_server_catalog =
+                catalog.build_with_environment_authority(|id| scope.authority_for(id));
+        }
+        projection
+    }
+}
+
 impl Session {
     pub(super) fn mcp_inputs_differ(
         &self,
@@ -121,9 +145,13 @@ impl Session {
             local_process_cwd,
             disabled_plugin_ids: session_configuration.disabled_plugin_ids.clone(),
         };
+        let executor_servers = self
+            .read_executor_mcp_servers(&desired.config, &desired.environments)
+            .await;
         self.publish_mcp_runtime(
             &desired,
             mcp_projection,
+            executor_servers,
             /*ready_selected_capability_roots*/ &[],
             Some(self.mcp_elicitation_reviewer()),
         )
@@ -136,13 +164,24 @@ impl Session {
         self.services.mcp_runtime.validate_required_servers().await
     }
 
-    /// Adds effective executor-owned configuration from this exact thread snapshot.
-    pub(super) fn project_selected_environment_mcp_servers<'a>(
+    pub(crate) fn check_executor_mcp_config_for_task(
+        &self,
+        environments: &TurnEnvironmentSnapshot,
+    ) {
+        if environments
+            .turn_environments()
+            .any(|selected| selected.environment().is_remote())
+        {
+            self.mcp_refresh
+                .invalidate(crate::McpRefreshReason::TaskStartedExecutorDiscovery);
+        }
+    }
+
+    pub(super) fn read_executor_mcp_servers<'a>(
         &'a self,
         config: &'a Config,
         environments: &'a TurnEnvironmentSnapshot,
-        mut projection: McpRuntimeProjection,
-    ) -> BoxFuture<'a, McpRuntimeProjection> {
+    ) -> BoxFuture<'a, ExecutorMcpServers> {
         Box::pin(async move {
             if self.isolation == codex_extension_api::SessionIsolation::Isolated
                 || self
@@ -151,10 +190,10 @@ impl Session {
                     .get::<crate::mcp::McpServersDisabled>()
                     .is_some()
             {
-                return projection;
+                return ExecutorMcpServers::default();
             }
 
-            let mut catalog = None;
+            let mut registrations = Vec::new();
             for selected in environments.turn_environments() {
                 let environment = selected.environment();
                 if !environment.is_remote() {
@@ -162,8 +201,9 @@ impl Session {
                 }
 
                 let environment_id = &selected.selection.environment_id;
+                // codeks 0042: include normalized executor-owned stdio declarations.
                 let discovery = environment
-                    .discover_http_mcp_servers(selected.cwd().clone())
+                    .discover_mcp_servers(selected.cwd().clone())
                     .await;
                 let outcome = if discovery.is_ok() {
                     "success"
@@ -202,18 +242,16 @@ impl Session {
                     if name == CODEX_APPS_MCP_SERVER_NAME || !server.is_local_environment() {
                         continue;
                     }
-                    let McpServerTransportConfig::StreamableHttp {
+                    // codeks 0042: stdio is supported; HTTP host credential helpers remain excluded.
+                    if let McpServerTransportConfig::StreamableHttp {
                         env_http_headers,
                         http_headers_helper,
                         ..
                     } = &server.transport
-                    else {
-                        continue;
-                    };
-                    if http_headers_helper.is_some()
-                        || env_http_headers
-                            .as_ref()
-                            .is_some_and(|headers| !headers.is_empty())
+                        && (http_headers_helper.is_some()
+                            || env_http_headers
+                                .as_ref()
+                                .is_some_and(|headers| !headers.is_empty()))
                     {
                         tracing::warn!(
                             environment_id,
@@ -238,22 +276,10 @@ impl Session {
                             source: requirements.source.clone(),
                         });
                     }
-                    let registration = McpServerRegistration::from_executor_config(name, server);
-                    catalog
-                        .get_or_insert_with(|| projection.config.mcp_server_catalog.to_builder())
-                        .register(registration);
+                    registrations.push(McpServerRegistration::from_executor_config(name, server));
                 }
             }
-
-            if let Some(catalog) = catalog {
-                let selections = environments.all_selections();
-                let environment_scope = McpEnvironmentScope::Selected(&selections);
-                projection.config.mcp_server_catalog =
-                    catalog.build_with_environment_authority(|environment_id| {
-                        environment_scope.authority_for(environment_id)
-                    });
-            }
-            projection
+            ExecutorMcpServers(registrations)
         })
     }
 
@@ -262,16 +288,11 @@ impl Session {
         &self,
         desired: &McpDesiredState,
         mcp_projection: McpRuntimeProjection,
+        executor_servers: ExecutorMcpServers,
         ready_selected_capability_roots: &[SelectedCapabilityRoot],
         elicitation_reviewer: Option<ElicitationReviewerHandle>,
     ) {
-        let mcp_projection = self
-            .project_selected_environment_mcp_servers(
-                &desired.config,
-                &desired.environments,
-                mcp_projection,
-            )
-            .await;
+        let mcp_projection = executor_servers.project(mcp_projection, &desired.environments);
         let selected_plugins = mcp_projection.selected_plugins.clone();
         let input = self.build_mcp_runtime_input(
             desired,
@@ -282,6 +303,7 @@ impl Session {
         AuthStorageOriginator::from_client_name(&desired.originator)
             .scope(self.services.mcp_runtime.replace(input))
             .await;
+        self.services.thread_extension_data.insert(executor_servers);
         self.services.thread_extension_data.insert(selected_plugins);
     }
 

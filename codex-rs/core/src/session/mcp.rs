@@ -179,8 +179,9 @@ impl Session {
                 )
                 .await;
         let mcp_config = self
-            .project_selected_environment_mcp_servers(config, environments, mcp_projection)
+            .read_executor_mcp_servers(config, environments)
             .await
+            .project(mcp_projection, environments)
             .config;
         let runtime_context = self.mcp_runtime_context(environments, &host_fallback_cwd);
         (mcp_config, runtime_context)
@@ -286,6 +287,17 @@ impl Session {
             let environments = self.services.turn_environments.snapshot().await;
             let environment_selections = environments.all_selections();
             let desired = self.latest_mcp_desired_state(auth, environments).await;
+            // codeks 0042: only query the remote settings once for this task. Keep the
+            // established runtime, including plugin projections, when the settings match.
+            let executor_servers = self
+                .read_executor_mcp_servers(&desired.config, &desired.environments)
+                .await;
+            if refresh_invalidation.only_reason(McpRefreshReason::TaskStartedExecutorDiscovery)
+                && self.services.thread_extension_data.get().as_deref() == Some(&executor_servers)
+            {
+                refresh_invalidation.published = true;
+                continue;
+            }
             let selected_capability_roots = self
                 .resolve_selected_capability_roots_for_step(&desired.environments)
                 .await;
@@ -339,6 +351,7 @@ impl Session {
             self.publish_mcp_runtime(
                 &desired,
                 mcp_projection,
+                executor_servers,
                 &ready_selected_capability_roots,
                 Some(self.mcp_elicitation_reviewer()),
             )
@@ -455,13 +468,10 @@ impl Session {
                 executor_capability_discovery_v2.as_deref(),
             )
             .await;
-        let mcp_projection = self
-            .project_selected_environment_mcp_servers(
-                &desired.config,
-                &desired.environments,
-                mcp_projection,
-            )
+        let executor_servers = self
+            .read_executor_mcp_servers(&desired.config, &desired.environments)
             .await;
+        let mcp_projection = executor_servers.project(mcp_projection, &desired.environments);
         let selected_plugins = mcp_projection.selected_plugins.clone();
         let input = self.build_mcp_runtime_input(
             &desired,
@@ -480,6 +490,7 @@ impl Session {
         let refreshed = AuthStorageOriginator::from_client_name(&desired.originator)
             .scope(self.services.mcp_runtime.replace_fresh(input))
             .await;
+        self.services.thread_extension_data.insert(executor_servers);
         self.services.thread_extension_data.insert(selected_plugins);
         refresh_invalidation.published = refreshed.is_ok();
         refreshed
@@ -983,9 +994,13 @@ impl Session {
                 executor_capability_discovery_v2.as_deref(),
             )
             .await;
+        let executor_servers = self
+            .read_executor_mcp_servers(&desired.config, &desired.environments)
+            .await;
         self.publish_mcp_runtime(
             &desired,
             mcp_projection,
+            executor_servers,
             &ready_selected_capability_roots,
             elicitation_reviewer,
         )
