@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::Weak;
 
@@ -173,7 +173,7 @@ impl Environment {
     }
 
     /// Reuse a completed read when available. A miss gets the full RPC timeout after `timeout_start`.
-    pub async fn discover_http_mcp_servers(
+    pub async fn discover_mcp_servers(
         &self,
         cwd: PathUri,
         reuse_cached_inputs: bool,
@@ -182,8 +182,9 @@ impl Environment {
         // An unusable combined response must not prevent an MCP-only read.
         if reuse_cached_inputs
             && let Some(inputs) = self.cached_mcp_inputs(&cwd)
-            && let Ok(servers) = Self::resolve_http_mcp_servers(
+            && let Ok(servers) = Self::resolve_mcp_servers(
                 &inputs.config,
+                &cwd,
                 inputs.info.capabilities.http_header_env_vars,
             )
         {
@@ -196,7 +197,8 @@ impl Environment {
                 return Ok((None, false));
             }
             self.read_environment_config(EnvironmentConfigReadParams {
-                cwd,
+                // codeks 0042: retain the selected cwd for stdio normalization.
+                cwd: cwd.clone(),
                 config_paths: vec![vec!["mcp_servers".to_string()]],
                 requirements_paths: vec![vec!["mcp_servers".to_string()]],
             })
@@ -208,11 +210,12 @@ impl Environment {
         let Some(response) = response else {
             return Ok(Vec::new());
         };
-        Self::resolve_http_mcp_servers(&response, http_header_env_vars)
+        Self::resolve_mcp_servers(&response, &cwd, http_header_env_vars)
     }
 
-    fn resolve_http_mcp_servers(
+    fn resolve_mcp_servers(
         response: &EnvironmentConfigReadResponse,
+        cwd: &PathUri,
         http_header_env_vars: bool,
     ) -> Result<Vec<(String, McpServerConfig)>, ExecServerError> {
         // Combined reads also contain policy fields. Compose only the MCP requirements,
@@ -254,19 +257,32 @@ impl Environment {
             .unwrap_or_else(|| toml::Value::Table(toml::map::Map::new()));
         if let Some(servers) = servers.as_table_mut() {
             servers.retain(|_, server| {
-                server.get("url").is_some()
-                    && (http_header_env_vars || server.get("bearer_token_env_var").is_none())
+                // codeks 0042: stdio uses the existing executor process transport.
+                server.get("command").is_some()
+                    || (server.get("url").is_some()
+                        && (http_header_env_vars || server.get("bearer_token_env_var").is_none()))
             });
         }
         let servers = servers
-            .try_into::<HashMap<String, McpServerConfig>>()
+            .try_into::<BTreeMap<String, McpServerConfig>>()
             .map_err(|error| {
                 ExecServerError::Protocol(format!("invalid executor-local MCP servers: {error}"))
             })?;
 
-        Ok(servers
+        // codeks 0042: never resolve a process cwd or environment variable on the host.
+        servers
             .into_iter()
             .map(|(name, mut server)| {
+                crate::executor_mcp_config::normalize_stdio(
+                    &mut server,
+                    cwd,
+                    response.user_home_dir.as_ref(),
+                )
+                .map_err(|error| {
+                    ExecServerError::Protocol(format!(
+                        "invalid executor-local MCP server `{name}`: {error}"
+                    ))
+                })?;
                 if let Some(requirements) = requirements.as_ref()
                     && !requirements
                         .value
@@ -278,9 +294,9 @@ impl Environment {
                         source: requirements.source.clone(),
                     });
                 }
-                (name, server)
+                Ok((name, server))
             })
-            .collect())
+            .collect()
     }
 }
 
