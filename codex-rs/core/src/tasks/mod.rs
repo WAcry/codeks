@@ -319,6 +319,8 @@ impl Session {
         input: Vec<TurnInput>,
         task: T,
     ) -> TurnInputSubmission {
+        // codeks 0041: share each refreshed skill policy across steps in this task.
+        self.refresh_executor_skill_rules_for_task();
         self.activate_plugin_selection(&turn_context).await;
         // Inherited or recovered roots are applied before task start. Otherwise this
         // task owns its turn, including background work. Later mail cannot change it.

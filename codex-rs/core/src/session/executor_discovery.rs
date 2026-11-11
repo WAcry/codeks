@@ -79,6 +79,17 @@ impl ExecutorDiscovery {
 }
 
 impl Session {
+    // codeks 0041: recheck executor user skill rules when the next task looks up its inventory.
+    pub(crate) fn refresh_executor_skill_rules_for_task(&self) {
+        if let Some(discovery) = self
+            .services
+            .thread_extension_data
+            .get::<ExecutorDiscovery>()
+        {
+            discovery.cache.start_skill_task();
+        }
+    }
+
     pub(crate) fn invalidate_executor_discovery(&self) {
         if !self.skip_executor_capability_discovery {
             self.services
