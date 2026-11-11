@@ -30,6 +30,8 @@ const MAX_DISCOVERY_RETRY_DELAY: Duration = Duration::from_secs(30);
 pub struct ExecutorCapabilityDiscoveryV2Cache {
     entries: Mutex<Vec<Arc<DiscoveryV2CacheEntry>>>,
     capacity: AtomicUsize,
+    // codeks 0041: only inventories with dynamic user skill rules observe task changes.
+    skill_task: AtomicUsize,
 }
 
 // Reload controls how this entry is populated, not which inventory it identifies.
@@ -54,6 +56,9 @@ struct DiscoveryV2CacheEntry {
     key: DiscoveryCacheKey,
     force_reload: bool,
     response: OnceCell<Arc<DiscoverV2CapabilitiesResponse>>,
+    // codeks 0041: record which task initiated the successful load and reuse unchanged snapshots.
+    loaded_skill_task: AtomicUsize,
+    previous_inventory: Weak<DiscoverV2CapabilitiesResponse>,
     failure: Mutex<Option<DiscoveryV2Failure>>,
 }
 
@@ -69,6 +74,8 @@ impl DiscoveryV2CacheEntry {
         Self {
             key: self.key.clone(),
             force_reload: true,
+            loaded_skill_task: AtomicUsize::new(0),
+            previous_inventory: Weak::new(),
             response: OnceCell::new(),
             failure: Mutex::new(None),
         }
@@ -103,7 +110,12 @@ impl DiscoveryV2CacheEntry {
                 match result {
                     Ok(response) => {
                         *failure_state = None;
-                        Ok(Arc::new(response))
+                        // codeks 0041: unchanged task refreshes keep the skill and MCP snapshot identity.
+                        Ok(self
+                            .previous_inventory
+                            .upgrade()
+                            .filter(|previous| previous.as_ref() == &response)
+                            .unwrap_or_else(|| Arc::new(response)))
                     }
                     Err(error) => {
                         let attempts = failure_state
@@ -131,6 +143,11 @@ impl ExecutorCapabilityDiscoveryV2Cache {
     /// Fits a complete environment selection; never shrinks during the cache's lifetime.
     pub fn ensure_capacity(&self, minimum: usize) {
         self.capacity.fetch_max(minimum, Ordering::Relaxed);
+    }
+
+    // codeks 0041: never evict in-flight discoveries, legacy inventories, or failure cooldowns.
+    pub fn start_skill_task(&self) {
+        self.skill_task.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Makes future lookups reload every context without interrupting existing loads.
@@ -167,7 +184,7 @@ impl ExecutorCapabilityDiscoveryV2Cache {
         &self,
         environment_id: &str,
         environment: &Arc<Environment>,
-        mut request: DiscoverV2CapabilitiesRequest,
+        request: DiscoverV2CapabilitiesRequest,
     ) -> Result<Arc<DiscoverV2CapabilitiesResponse>, Arc<ExecServerError>> {
         // Resolve startup/replacement before lookup; a resumed session keeps its cache entries.
         let session_id = environment.executor_session_id().await.map_err(|error| {
@@ -180,24 +197,39 @@ impl ExecutorCapabilityDiscoveryV2Cache {
             cwd: request.cwd.clone(),
             sandbox: request.sandbox.clone(),
         };
-        let entry = {
+        // codeks 0041: a load started before this task can finish after its first lookup.
+        let skill_task = self.skill_task.load(Ordering::Relaxed);
+        let entry_for_request = || {
             let mut entries = self
                 .entries
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             let matching = entries.iter().position(|entry| entry.key == key);
+            let previous_inventory = matching.and_then(|index| {
+                let entry = &entries[index];
+                let inventory = entry.response.get()?;
+                (inventory.disabled_skill_paths.is_some()
+                    && entry.loaded_skill_task.load(Ordering::Relaxed) < skill_task)
+                    .then_some(inventory)
+            });
             if let Some(entry) = matching
                 .map(|index| &entries[index])
-                .filter(|_| !request.force_reload)
+                .filter(|_| !request.force_reload && previous_inventory.is_none())
             {
                 Arc::clone(entry)
             } else {
+                let previous_inventory = previous_inventory
+                    .filter(|_| !request.force_reload)
+                    .map(Arc::downgrade)
+                    .unwrap_or_default();
                 if let Some(index) = matching {
                     entries.remove(index);
                 }
                 let entry = Arc::new(DiscoveryV2CacheEntry {
-                    key,
+                    key: key.clone(),
                     force_reload: request.force_reload,
+                    loaded_skill_task: AtomicUsize::new(0),
+                    previous_inventory,
                     response: OnceCell::new(),
                     failure: Mutex::new(None),
                 });
@@ -213,17 +245,28 @@ impl ExecutorCapabilityDiscoveryV2Cache {
                 entry
             }
         };
-        entry
-            .get_or_try_init(|| async {
-                request.force_reload = entry.force_reload;
-                environment
-                    .discover_capabilities_v2(request)
-                    .await
-                    .inspect_err(|_| {
-                        tracing::warn!(environment_id, "executor discovery V2 failed");
-                    })
-            })
-            .await
+        loop {
+            let entry = entry_for_request();
+            let inventory = entry
+                .get_or_try_init(|| async {
+                    let mut request = request.clone();
+                    request.force_reload = entry.force_reload;
+                    let response = environment
+                        .discover_capabilities_v2(request)
+                        .await
+                        .inspect_err(|_| {
+                            tracing::warn!(environment_id, "executor discovery V2 failed");
+                        })?;
+                    entry.loaded_skill_task.store(skill_task, Ordering::Relaxed);
+                    Ok(response)
+                })
+                .await?;
+            if inventory.disabled_skill_paths.is_none()
+                || entry.loaded_skill_task.load(Ordering::Relaxed) >= skill_task
+            {
+                return Ok(inventory);
+            }
+        }
     }
 }
 

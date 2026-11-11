@@ -1,5 +1,9 @@
 //! Verifies executor discovery, merged plugin routing, acceptance across auth changes, and caching.
 
+// codeks 0041: cover executor skill rules across tasks in the same thread.
+#[path = "codeks_executor_skill_refresh.rs"]
+mod codeks_executor_skill_refresh;
+
 use anyhow::Context;
 use anyhow::Result;
 use codex_core::TurnInputRequest;

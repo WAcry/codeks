@@ -75,6 +75,7 @@ Scenario: Invalidation makes the new skill available; an unchanged turn reuses d
     <skill>
     <name>inert-sentinel</name>
     <path>skill://codex-home-skills/inert-sentinel/SKILL.md</path>
+    <execution_context>{"environment_id":"remote","skill_root":"/inert-sentinel"}</execution_context>
     # Sentinel instructions from the captured executor
     </skill>
 -- request 2 (turn) --
@@ -84,5 +85,6 @@ Scenario: Invalidation makes the new skill available; an unchanged turn reuses d
     <skill>
     <name>inert-sentinel</name>
     <path>skill://codex-home-skills/inert-sentinel/SKILL.md</path>
+    <execution_context>{"environment_id":"remote","skill_root":"/inert-sentinel"}</execution_context>
     # Sentinel instructions from the captured executor
     </skill>

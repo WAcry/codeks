@@ -27,6 +27,9 @@ fn empty_cache_entry() -> DiscoveryV2CacheEntry {
             sandbox: None,
         },
         force_reload: false,
+        // codeks 0041: start without a previous task's projected skill inventory.
+        loaded_skill_task: Default::default(),
+        previous_inventory: Weak::new(),
         response: OnceCell::new(),
         failure: Mutex::new(None),
     }
