@@ -774,12 +774,15 @@ async fn refresh_reuses_executor_servers_until_config_reload() -> Result<()> {
             ..Default::default()
         })
         .await?;
-    // Attachment saw no servers. Both live executors now advertise executor_only.
+    // codeks 0042: the attachment includes a disabled stdio server, but not executor_only.
     for selected in [&environment, &next] {
         let info = selected.info().await?;
         let response = serde_json::from_value(json!({
             "codexHomeDir": "file:///codex-home",
-            "config": {"cloudInsertionIndex": 0, "layers": []},
+            "config": {"cloudInsertionIndex": 0, "layers": [{
+                "source": "fixture", "baseDir": "file:///",
+                "toml": "[mcp_servers.cached_stdio]\ncommand='server'\nenabled=false\nenv_vars=['EXAMPLE']",
+            }]},
             "requirements": {"cloudInsertionIndex": 0, "layers": []}
         }))?;
         selected
@@ -792,13 +795,28 @@ async fn refresh_reuses_executor_servers_until_config_reload() -> Result<()> {
             .await?;
     }
     let discover_next = || {
-        next.discover_http_mcp_servers(
+        next.discover_mcp_servers(
             selection.cwd.clone(),
             /*reuse_cached_inputs*/ true,
             std::future::ready(()),
         )
     };
-    assert!(discover_next().await?.is_empty());
+    // codeks 0042: cached inputs use the same cwd and variable ownership as a fresh read.
+    let cached = discover_next().await?;
+    let [(name, server)] = cached.as_slice() else {
+        anyhow::bail!("expected exactly one cached server");
+    };
+    assert_eq!(name, "cached_stdio");
+    assert!(!server.enabled);
+    let codex_config::McpServerTransportConfig::Stdio { cwd, env_vars, .. } = &server.transport
+    else {
+        anyhow::bail!("expected a stdio server");
+    };
+    assert_eq!(
+        codex_utils_path_uri::PathUri::try_from(cwd.clone().context("executor cwd")?)?,
+        selection.cwd
+    );
+    assert!(env_vars[0].is_remote_source());
     executor.requests.lock().await.clear();
     let config_reads = async || {
         executor
