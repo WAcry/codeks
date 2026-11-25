@@ -12,9 +12,22 @@ use codex_app_server_client::AppServerEvent;
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
-#[tokio::test]
-async fn reconnect_daemon_command_center_after_socket_replacement_without_a_conversation()
--> Result<()> {
+#[test]
+fn reconnect_daemon_command_center_after_socket_replacement_without_a_conversation() -> Result<()> {
+    // codeks 0047: the debug reconnect scenario overflows the default test stack.
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(Box::pin(command_center_reconnect_scenario()))
+        })?
+        .join()
+        .expect("command center reconnect test thread panicked")
+}
+
+async fn command_center_reconnect_scenario() -> Result<()> {
     use super::super::agents_overview::AGENTS_OVERVIEW_VIEW_ID;
     use codex_app_server_protocol::Thread;
     use codex_app_server_protocol::ThreadStatus;
