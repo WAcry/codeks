@@ -196,6 +196,12 @@ class AgentMessageInputContent(
     root: InputTextAgentMessageInputContent | EncryptedContentAgentMessageInputContent
 
 
+class AgentMessageKind(Enum):
+    new_task = "newTask"
+    message = "message"
+    final_answer = "finalAnswer"
+
+
 class AgentPath(RootModel[str]):
     root: str
 
@@ -5897,6 +5903,37 @@ class HookPromptThreadItem(BaseModel):
         ),
     ] = None
     type: Annotated[Literal["hookPrompt"], Field(title="HookPromptThreadItemType")]
+
+
+class AgentMessageReceivedThreadItem(BaseModel):
+    model_config = ConfigDict(
+        populate_by_name=True,
+    )
+    completed_at_ms: Annotated[
+        int | None,
+        Field(
+            alias="completedAtMs",
+            description="Unix timestamp in milliseconds when the item completed, if recorded.",
+        ),
+    ] = None
+    id: str
+    kind: AgentMessageKind
+    recipient_agent_path: Annotated[str, Field(alias="recipientAgentPath")]
+    sender_agent_path: Annotated[str, Field(alias="senderAgentPath")]
+    started_at_ms: Annotated[
+        int | None,
+        Field(
+            alias="startedAtMs",
+            description="Unix timestamp in milliseconds when the item started, if recorded.",
+        ),
+    ] = None
+    text: Annotated[
+        str | None,
+        Field(description="Delivered plaintext, when available, without the routing envelope."),
+    ] = None
+    type: Annotated[
+        Literal["agentMessageReceived"], Field(title="AgentMessageReceivedThreadItemType")
+    ]
 
 
 class PlanThreadItem(BaseModel):
@@ -13202,6 +13239,7 @@ class ThreadItem(
         UserMessageThreadItem
         | HookPromptThreadItem
         | AgentMessageThreadItem
+        | AgentMessageReceivedThreadItem
         | FunctionCallOutputThreadItem
         | PlanThreadItem
         | ReasoningThreadItem
@@ -13225,6 +13263,7 @@ class ThreadItem(
         UserMessageThreadItem
         | HookPromptThreadItem
         | AgentMessageThreadItem
+        | AgentMessageReceivedThreadItem
         | FunctionCallOutputThreadItem
         | PlanThreadItem
         | ReasoningThreadItem
