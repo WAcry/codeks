@@ -23,6 +23,8 @@ mod bedrock_service_tier;
 mod bedrock_setup;
 mod client_metadata;
 mod code_mode_host;
+// codeks 0049: cover recipient-side agent messages through app-server.
+mod codeks_agent_message_receipts;
 // codeks 0041: inspect skill catalogs without creating threads.
 mod codeks_executor_skill_catalog;
 // codeks 0043: exercise named-environment reads through app-server.

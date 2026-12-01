@@ -578,6 +578,8 @@ impl TurnToolCounts {
             ThreadItemPayload::WebSearch(_) => self.web_search += 1,
             ThreadItemPayload::ImageGeneration(_) => self.image_generation += 1,
             ThreadItemPayload::UserMessage { .. }
+            // codeks 0049: a received message is not a tool invocation.
+            | ThreadItemPayload::AgentMessageReceived { .. }
             | ThreadItemPayload::HookPrompt { .. }
             | ThreadItemPayload::AgentMessage { .. }
             | ThreadItemPayload::FunctionCallOutput { .. }
@@ -3027,6 +3029,8 @@ pub(crate) fn tracked_tool_item_id(item: &ThreadItemPayload) -> Option<&str> {
         ThreadItemPayload::WebSearch(item) => Some(&item.id),
         ThreadItemPayload::ImageGeneration(item) => Some(&item.id),
         ThreadItemPayload::UserMessage { .. }
+        // codeks 0049: a received message has no tracked tool ID.
+        | ThreadItemPayload::AgentMessageReceived { .. }
         | ThreadItemPayload::HookPrompt { .. }
         | ThreadItemPayload::AgentMessage { .. }
         | ThreadItemPayload::FunctionCallOutput { .. }

@@ -231,3 +231,26 @@ fn mcp_tool_call_result_preserves_meta_in_jsonl_event() {
     );
     assert!(serialized["item"]["result"].get("meta").is_none());
 }
+
+// codeks 0049: a peer's final answer is not the receiving agent's last message.
+#[test]
+fn incoming_answer_stays_out_of_exec_output() {
+    let mut processor = EventProcessorWithJsonOutput::new(None);
+    let collected = processor.collect_thread_events(ServerNotification::ItemCompleted(
+        codex_app_server_protocol::ItemCompletedNotification::new(
+            "thread-1".into(),
+            "turn-1".into(),
+            ThreadItemPayload::AgentMessageReceived {
+                id: "mail-1".into(),
+                sender_agent_path: "/root/worker".into(),
+                recipient_agent_path: "/root".into(),
+                kind: codex_app_server_protocol::AgentMessageKind::FinalAnswer,
+                text: Some("Worker reply".into()),
+            },
+            None,
+            1,
+        ),
+    ));
+    assert!(collected.events.is_empty());
+    assert_eq!(processor.final_message(), None);
+}

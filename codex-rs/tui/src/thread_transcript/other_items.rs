@@ -133,6 +133,8 @@ pub(super) fn cells(item: ThreadItemPayload, cwd: &Path) -> TranscriptCells {
         }
         ThreadItemPayload::UserMessage { .. }
         | ThreadItemPayload::AgentMessage { .. }
+        // codeks 0049: leave received messages out of terminal transcript cells.
+        | ThreadItemPayload::AgentMessageReceived { .. }
         | ThreadItemPayload::FunctionCallOutput { .. }
         | ThreadItemPayload::Plan { .. }
         | ThreadItemPayload::Reasoning { .. }
