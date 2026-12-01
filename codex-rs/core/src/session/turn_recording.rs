@@ -143,8 +143,7 @@ pub(crate) async fn run_hooks_and_record_input_entries(
             if batch_hosted_mail
                 && let TurnInput::InterAgentCommunication(mail) = input_item.as_ref()
             {
-                sess.record_inter_agent_communication(turn_context, model_info, mail.clone())
-                    .await;
+                record_consumed_mail(sess, turn_context, model_info, mail.clone()).await;
                 record_additional_contexts(sess, turn_context, hook_outcome.additional_contexts)
                     .await;
                 checkpoint_agent_mail = true;
@@ -201,6 +200,21 @@ pub(crate) async fn run_hooks_and_record_input_entries(
         blocked: blocked_input && !accepted_user_input,
         deferred_mail_sequence,
     })
+}
+
+// codeks 0049: both ordinary and batched deliveries publish a receipt on the consuming turn.
+async fn record_consumed_mail(
+    sess: &Session,
+    turn_context: &TurnContext,
+    model_info: &ModelInfo,
+    mail: crate::PendingAgentMessage,
+) {
+    let receipt = sess
+        .record_inter_agent_communication(turn_context, model_info, mail)
+        .await;
+    let item = TurnItem::AgentMessageReceived(receipt);
+    sess.emit_turn_item_started(turn_context, &item).await;
+    sess.emit_turn_item_completed(turn_context, item).await;
 }
 
 /// Returns the history sequence for an injected response item.
@@ -265,8 +279,7 @@ pub(super) async fn record_pending_input(
             sess.ensure_rollout_materialized(persist_context).await;
         }
         TurnInput::InterAgentCommunication(communication) => {
-            sess.record_inter_agent_communication(turn_context, model_info, communication)
-                .await;
+            record_consumed_mail(sess, turn_context, model_info, communication).await;
             sess.ensure_rollout_materialized(persist_context).await;
         }
     }

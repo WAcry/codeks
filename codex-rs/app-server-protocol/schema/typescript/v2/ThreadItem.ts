@@ -10,6 +10,7 @@ import type { SleepItem } from "../SleepItem";
 import type { WebSearchItem } from "../WebSearchItem";
 import type { JsonValue } from "../serde_json/JsonValue";
 import type { AgentMessageDelivery } from "./AgentMessageDelivery";
+import type { AgentMessageKind } from "./AgentMessageKind";
 import type { AgentMessageModeration } from "./AgentMessageModeration";
 import type { AsyncUserInputQuestion } from "./AsyncUserInputQuestion";
 import type { CollabAgentState } from "./CollabAgentState";
@@ -49,7 +50,11 @@ completedAtMs?: number | null, } & ({ "type": "userMessage", id: string, clientI
 /**
  * File location captured with this message. Older history may lack this information.
  */
-fileEnvironment: MessageFileEnvironment | null, } | { "type": "functionCallOutput", id: string, name: string, namespace: string | null,
+fileEnvironment: MessageFileEnvironment | null, } | { "type": "agentMessageReceived", id: string, senderAgentPath: string, recipientAgentPath: string, kind: AgentMessageKind,
+/**
+ * Delivered plaintext, when available, without the routing envelope.
+ */
+text: string | null, } | { "type": "functionCallOutput", id: string, name: string, namespace: string | null,
 /**
  * Sender-provided classification. Absent or null for unclassified outputs.
  */

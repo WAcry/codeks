@@ -380,6 +380,8 @@ impl EventProcessorWithJsonOutput {
                 })
             }
             ThreadItemPayload::UserMessage { .. }
+            // codeks 0049: incoming mail is input, never the agent's own output.
+            | ThreadItemPayload::AgentMessageReceived { .. }
             | ThreadItemPayload::Plan { .. }
             | ThreadItemPayload::EnteredReviewMode { .. }
             | ThreadItemPayload::ExitedReviewMode { .. }

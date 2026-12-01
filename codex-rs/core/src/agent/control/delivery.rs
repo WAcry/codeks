@@ -45,3 +45,8 @@ impl AgentMessage {
         }
     }
 }
+
+// codeks 0049: exercise receipt projection against the actual mail producers.
+#[cfg(test)]
+#[path = "receipt_tests.rs"]
+mod receipt_tests;

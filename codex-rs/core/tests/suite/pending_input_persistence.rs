@@ -738,6 +738,18 @@ async fn hosted_corrections_stay_in_order_between_turns(
         .recv()
         .await
         .expect("follow-up checkpoint");
+    // codeks 0049: mixed batches report the consumed task before the durability checkpoint.
+    let receipt_id = core_test_support::wait_for_event_match(&worker, |event| {
+        if let EventMsg::ItemCompleted(event) = event
+            && let codex_protocol::items::TurnItem::AgentMessageReceived(mail) = &event.item
+            && mail.text.as_deref() == Some("Check main")
+        {
+            Some(mail.id.clone())
+        } else {
+            None
+        }
+    })
+    .await;
     match completion {
         InferenceCompletion::Response => checkpoint.complete.send(()).expect("release checkpoint"),
         InferenceCompletion::Interrupt => {
@@ -760,6 +772,7 @@ async fn hosted_corrections_stay_in_order_between_turns(
     let requests = model.requests();
     assert_eq!(requests.len(), 2);
     let items = requests[1].inputs_of_type("agent_message");
+    assert_eq!(items[1]["id"], receipt_id);
     let messages: Vec<_> = items
         .iter()
         .map(|item| item["content"][0]["text"].as_str().expect("message text"))

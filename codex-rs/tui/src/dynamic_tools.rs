@@ -1063,6 +1063,8 @@ async fn execute_inner(
                                     | ThreadItemPayload::AgentMessage { .. }
                                     | ThreadItemPayload::Plan { .. }
                                     | ThreadItemPayload::Reasoning { .. }
+                                    // codeks 0049: receipts do not describe tool activity.
+                                    | ThreadItemPayload::AgentMessageReceived { .. }
                                     | ThreadItemPayload::SubAgentActivity { .. }
                                     | ThreadItemPayload::ImageView { .. }
                                     | ThreadItemPayload::EnteredReviewMode { .. }
@@ -1594,6 +1596,8 @@ fn turn_summary(turn: &Turn, include_outputs: bool, output_chars: usize) -> Valu
                 "receiverThreadIds": receiver_thread_ids, "prompt": prompt,
                 "model": model, "reasoningEffort": reasoning_effort
             }),
+            // codeks 0049: preserve the receipt in the thread read result.
+            item @ ThreadItemPayload::AgentMessageReceived { .. } => json!(item),
             ThreadItemPayload::SubAgentActivity {
                 id,
                 kind,
