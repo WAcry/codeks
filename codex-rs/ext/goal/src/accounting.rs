@@ -178,6 +178,8 @@ impl GoalAccountingState {
             return;
         };
         match item {
+            // codeks 0049: incoming messages do not count as work by this agent.
+            TurnItem::AgentMessageReceived(_) => {}
             TurnItem::AgentMessage(message) => {
                 let has_text = message.content.iter().any(|content| match content {
                     AgentMessageContent::Text { text } => !text.trim().is_empty(),
