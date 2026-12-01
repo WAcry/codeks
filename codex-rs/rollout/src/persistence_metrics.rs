@@ -301,6 +301,8 @@ fn turn_item_type(item: &TurnItem) -> &'static str {
         TurnItem::UserMessage(_) => "user_message",
         TurnItem::FunctionCallOutput(_) => "function_call_output",
         TurnItem::HookPrompt(_) => "hook_prompt",
+        // codeks 0049: identify delivered messages in rollout write metrics.
+        TurnItem::AgentMessageReceived(_) => "agent_message_received",
         TurnItem::AgentMessage(_) => "agent_message",
         TurnItem::Plan(_) => "plan",
         TurnItem::Reasoning(_) => "reasoning",

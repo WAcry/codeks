@@ -551,6 +551,8 @@ WHERE thread_id = ?
             | ThreadItemPayload::McpToolCall { .. }
             | ThreadItemPayload::DynamicToolCall { .. }
             | ThreadItemPayload::CollabAgentToolCall { .. }
+            // codeks 0049: a receipt is neither the user prompt nor the final answer.
+            | ThreadItemPayload::AgentMessageReceived { .. }
             | ThreadItemPayload::SubAgentActivity { .. }
             | ThreadItemPayload::WebSearch(_)
             | ThreadItemPayload::ImageView { .. }

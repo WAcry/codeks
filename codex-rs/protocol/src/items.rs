@@ -1,3 +1,7 @@
+// codeks 0049: expose recipient-side agent messages to item consumers.
+mod agent_message_received;
+pub use agent_message_received::AgentMessageKind;
+pub use agent_message_received::AgentMessageReceivedItem;
 mod display;
 
 pub use display::AgentMessageDisplay;
@@ -62,6 +66,8 @@ pub enum TurnItem {
     FunctionCallOutput(FunctionCallOutputItem),
     HookPrompt(HookPromptItem),
     AgentMessage(AgentMessageItem),
+    // codeks 0049: identify messages consumed by this agent.
+    AgentMessageReceived(AgentMessageReceivedItem),
     Plan(PlanItem),
     Reasoning(ReasoningItem),
     CommandExecution(CommandExecutionItem),
@@ -840,6 +846,8 @@ impl TurnItem {
             TurnItem::FunctionCallOutput(item) => item.id.clone(),
             TurnItem::HookPrompt(item) => item.id.clone(),
             TurnItem::AgentMessage(item) => item.id.clone(),
+            // codeks 0049: use the ID of the corresponding model input.
+            TurnItem::AgentMessageReceived(item) => item.id.clone(),
             TurnItem::Plan(item) => item.id.clone(),
             TurnItem::Reasoning(item) => item.id.clone(),
             TurnItem::CommandExecution(item) => item.id.clone(),

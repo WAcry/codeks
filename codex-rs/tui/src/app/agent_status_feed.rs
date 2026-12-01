@@ -204,6 +204,8 @@ fn activity_summary(item: &ThreadItemPayload) -> Option<String> {
             return Some("Compacted context".to_string());
         }
         ThreadItemPayload::UserMessage { .. }
+        // codeks 0049: incoming messages do not describe the agent's activity.
+        | ThreadItemPayload::AgentMessageReceived { .. }
         | ThreadItemPayload::HookPrompt { .. }
         | ThreadItemPayload::FunctionCallOutput { .. }
         | ThreadItemPayload::Sleep(_) => {
