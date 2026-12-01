@@ -29,6 +29,8 @@ use codex_protocol::approvals::GuardianCommandSource as CoreGuardianCommandSourc
 use codex_protocol::items::AgentMessageContent as CoreAgentMessageContent;
 pub use codex_protocol::items::AgentMessageDelivery;
 pub use codex_protocol::items::AgentMessageDisplay;
+// codeks 0049: share the receipt kind between persisted items and the public API.
+pub use codex_protocol::items::AgentMessageKind;
 use codex_protocol::items::AgentMessageModeration as CoreAgentMessageModeration;
 pub use codex_protocol::items::AsyncUserInputQuestion;
 use codex_protocol::items::CollabAgentTool as CoreCollabAgentTool;
@@ -346,6 +348,17 @@ pub enum ThreadItemPayload {
         #[serde(default)]
         questions: Option<Vec<AsyncUserInputQuestion>>,
     },
+    // codeks 0049: expose a message delivered to this agent as a distinct transcript item.
+    #[serde(rename_all = "camelCase")]
+    #[ts(rename_all = "camelCase")]
+    AgentMessageReceived {
+        id: String,
+        sender_agent_path: String,
+        recipient_agent_path: String,
+        kind: AgentMessageKind,
+        /// Delivered plaintext, when available, without the routing envelope.
+        text: Option<String>,
+    },
     #[serde(rename_all = "camelCase")]
     #[ts(rename_all = "camelCase")]
     FunctionCallOutput {
@@ -548,6 +561,8 @@ impl ThreadItemPayload {
             Self::UserMessage { id, .. }
             | Self::HookPrompt { id, .. }
             | Self::AgentMessage { id, .. }
+            // codeks 0049: keep the delivery's stable item ID.
+            | Self::AgentMessageReceived { id, .. }
             | Self::FunctionCallOutput { id, .. }
             | Self::Plan { id, .. }
             | Self::Reasoning { id, .. }
@@ -995,6 +1010,14 @@ impl From<CoreTurnItem> for ThreadItemPayload {
                     questions: agent.questions,
                 }
             }
+            // codeks 0049: use the same receipt for live and replayed items.
+            CoreTurnItem::AgentMessageReceived(receipt) => Self::AgentMessageReceived {
+                id: receipt.id,
+                sender_agent_path: String::from(receipt.sender),
+                recipient_agent_path: String::from(receipt.recipient),
+                kind: receipt.kind,
+                text: receipt.text,
+            },
             CoreTurnItem::FunctionCallOutput(output) => Self::FunctionCallOutput {
                 id: output.id,
                 name: output.name,

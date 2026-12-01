@@ -2679,7 +2679,8 @@ async fn record_inter_agent_communication_preserves_item_id_in_rollout_and_resum
         /*trigger_turn*/ false,
     );
 
-    session
+    // codeks 0049: a queue-only message gets its receipt ID during recording.
+    let receipt = session
         .record_inter_agent_communication(&turn_context, turn_context.model_info(), communication)
         .await;
 
@@ -2693,6 +2694,8 @@ async fn record_inter_agent_communication_preserves_item_id_in_rollout_and_resum
         .expect("live agent message should have an item id")
         .to_string();
     assert!(live_item_id.starts_with("amsg_"));
+    // codeks 0049: the receipt uses the same ID in the model input and timeline.
+    assert_eq!(receipt.id, live_item_id);
 
     session.flush_rollout().await.expect("rollout should flush");
     let InitialHistory::Resumed(resumed) = RolloutRecorder::get_rollout_history(&rollout_path)

@@ -200,6 +200,8 @@ fn without_thread_item_media(mut item: ThreadItemPayload) -> ThreadItemPayload {
         }
         ThreadItemPayload::HookPrompt { .. }
         | ThreadItemPayload::AgentMessage { .. }
+        // codeks 0049: delivered message receipts contain no media.
+        | ThreadItemPayload::AgentMessageReceived { .. }
         | ThreadItemPayload::Plan { .. }
         | ThreadItemPayload::Reasoning { .. }
         | ThreadItemPayload::FunctionCallOutput {

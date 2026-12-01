@@ -513,7 +513,8 @@ impl ChatWidget {
             }),
             item @ ThreadItemPayload::SubAgentActivity { .. } => self.on_sub_agent_activity(item),
             item @ ThreadItemPayload::DynamicToolCall { .. } => self.on_dynamic_tool_item(item),
-            ThreadItemPayload::Sleep(_) => {}
+            // codeks 0049: keep the terminal transcript presentation unchanged.
+            ThreadItemPayload::AgentMessageReceived { .. } | ThreadItemPayload::Sleep(_) => {}
         }
 
         if matches!(replay_kind, Some(ReplayKind::ThreadSnapshot)) && turn_id.is_empty() {

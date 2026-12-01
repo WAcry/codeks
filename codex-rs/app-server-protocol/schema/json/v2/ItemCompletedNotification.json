@@ -107,6 +107,14 @@
         }
       ]
     },
+    "AgentMessageKind": {
+      "enum": [
+        "newTask",
+        "message",
+        "finalAnswer"
+      ],
+      "type": "string"
+    },
     "AgentMessageModeration": {
       "properties": {
         "display": {
@@ -1167,6 +1175,45 @@
             "type"
           ],
           "title": "AgentMessageThreadItem",
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "$ref": "#/definitions/AgentMessageKind"
+            },
+            "recipientAgentPath": {
+              "type": "string"
+            },
+            "senderAgentPath": {
+              "type": "string"
+            },
+            "text": {
+              "description": "Delivered plaintext, when available, without the routing envelope.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "enum": [
+                "agentMessageReceived"
+              ],
+              "title": "AgentMessageReceivedThreadItemType",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "recipientAgentPath",
+            "senderAgentPath",
+            "type"
+          ],
+          "title": "AgentMessageReceivedThreadItem",
           "type": "object"
         },
         {

@@ -24,6 +24,7 @@ export type { AdditionalPermissionProfile } from "./AdditionalPermissionProfile"
 export type { AgentMessageDelivery } from "./AgentMessageDelivery";
 export type { AgentMessageDeltaNotification } from "./AgentMessageDeltaNotification";
 export type { AgentMessageDisplay } from "./AgentMessageDisplay";
+export type { AgentMessageKind } from "./AgentMessageKind";
 export type { AgentMessageModeration } from "./AgentMessageModeration";
 export type { AllowDenyRequirement } from "./AllowDenyRequirement";
 export type { AnalyticsConfig } from "./AnalyticsConfig";

@@ -805,8 +805,13 @@ pub(crate) async fn record_pending_input(
             sess.ensure_rollout_materialized(persist_context).await;
         }
         TurnInput::InterAgentCommunication(communication) => {
-            sess.record_inter_agent_communication(turn_context, model_info, communication)
+            // codeks 0049: publish incoming mail when this turn consumes it.
+            let receipt = sess
+                .record_inter_agent_communication(turn_context, model_info, communication)
                 .await;
+            let item = TurnItem::AgentMessageReceived(receipt);
+            sess.emit_turn_item_started(turn_context, &item).await;
+            sess.emit_turn_item_completed(turn_context, item).await;
             sess.ensure_rollout_materialized(persist_context).await;
         }
     }

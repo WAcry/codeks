@@ -242,6 +242,8 @@ fn persisted_item_completed_event<'a>(
             (matches!(
                 event.item,
                 TurnItem::FunctionCallOutput(_)
+                    // codeks 0049: persist the typed receipt in legacy rollouts.
+                    | TurnItem::AgentMessageReceived(_)
                     | TurnItem::Plan(_)
                     | TurnItem::Extension(ExtensionItem::Sleep(_))
             ) || matches!(

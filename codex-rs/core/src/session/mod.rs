@@ -4767,12 +4767,13 @@ impl Session {
         response_item
     }
 
+    // codeks 0049: let the consuming turn publish its delivery.
     pub(crate) async fn record_inter_agent_communication(
         &self,
         turn_context: &TurnContext,
         model_info: &ModelInfo,
         communication: impl Into<crate::PendingAgentMessage>,
-    ) {
+    ) -> codex_protocol::items::AgentMessageReceivedItem {
         let communication = communication.into();
         let response_item = Self::inter_agent_history_item(&communication, &turn_context.config);
         let (mut prepared, _) = self
@@ -4848,11 +4849,18 @@ impl Session {
         }
         drop(boundary);
         let [item] = items;
+        // codeks 0049: share the accepted input's ID before handing it to the raw event.
+        let Some(id) = item.id() else {
+            unreachable!("prepared agent message has an ID");
+        };
+        let receipt =
+            codex_protocol::items::AgentMessageReceivedItem::from_communication(&communication, id);
         self.send_event(
             turn_context,
             EventMsg::RawResponseItem(RawResponseItemEvent { item }),
         )
         .await;
+        receipt
     }
 
     async fn maybe_warn_on_server_model_mismatch(

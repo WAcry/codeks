@@ -348,6 +348,8 @@ fn searchable_text(item: &ThreadItemPayload) -> Option<Cow<'_, str>> {
         | ThreadItemPayload::McpToolCall { .. }
         | ThreadItemPayload::DynamicToolCall { .. }
         | ThreadItemPayload::CollabAgentToolCall { .. }
+        // codeks 0049: search indexes only user messages and agent answers.
+        | ThreadItemPayload::AgentMessageReceived { .. }
         | ThreadItemPayload::SubAgentActivity { .. }
         | ThreadItemPayload::WebSearch(_)
         | ThreadItemPayload::ImageView { .. }
