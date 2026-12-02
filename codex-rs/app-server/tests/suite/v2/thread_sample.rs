@@ -62,7 +62,15 @@ async fn client(
     server: &wiremock::MockServer,
     overrides: bool,
 ) -> Result<TestAppServer> {
-    client_with_effort_updates(home, server, overrides, EffortUpdates::Supported, "").await
+    client_with_effort_updates(
+        home,
+        server,
+        overrides,
+        EffortUpdates::Supported,
+        /*responses_lite*/ true,
+        "",
+    )
+    .await
 }
 
 enum EffortUpdates {
@@ -75,6 +83,8 @@ async fn client_with_effort_updates(
     server: &wiremock::MockServer,
     overrides: bool,
     effort_updates: EffortUpdates,
+    // codeks 0051: exercise both request tool layouts.
+    responses_lite: bool,
     extra_config: &str,
 ) -> Result<TestAppServer> {
     let config = ConfigBuilder::default()
@@ -84,7 +94,7 @@ async fn client_with_effort_updates(
         .await?;
     let mut model = construct_model_info_offline("gpt-5.4", &config);
     model.supports_reasoning_effort_updates = matches!(effort_updates, EffortUpdates::Supported);
-    model.use_responses_lite = true;
+    model.use_responses_lite = responses_lite;
     model.service_tiers = vec![ModelServiceTier {
         id: "priority".to_string(),
         name: "Fast".to_string(),
@@ -984,6 +994,7 @@ async fn sample_skips_inherited_stop_hooks() -> Result<()> {
         &server,
         /*overrides*/ true,
         EffortUpdates::Supported,
+        /*responses_lite*/ true,
         &extra_config,
     )
     .await?;
@@ -1083,13 +1094,16 @@ async fn sample_returns_null_for_custom_tool_calls() -> Result<()> {
     Ok(())
 }
 
-#[test_case(false, true; "inherit MCPs by default")]
-#[test_case(true, true; "disable MCPs with incremental tools")]
-#[test_case(true, false; "retain MCPs without incremental tools")]
+// codeks 0051: MCP startup and wire declarations are independently observable.
+#[test_case(false, true, true; "inherit MCPs by default")]
+#[test_case(true, true, true; "disable MCPs with incremental tools")]
+#[test_case(true, false, true; "disable MCPs without incremental tools")]
+#[test_case(true, false, false; "disable MCPs with top level tools")]
 #[tokio::test]
 async fn sample_blocks_mcp_execution_without_changing_parent_tools(
     disable_mcp: bool,
     incremental_tools: bool,
+    responses_lite: bool,
 ) -> Result<()> {
     let server = responses::start_mock_server().await;
     let mcp = wiremock::MockServer::start().await;
@@ -1151,6 +1165,7 @@ async fn sample_blocks_mcp_execution_without_changing_parent_tools(
         &server,
         /*overrides*/ true,
         EffortUpdates::Supported,
+        responses_lite,
         &extra_config,
     )
     .await?;
@@ -1165,6 +1180,11 @@ async fn sample_blocks_mcp_execution_without_changing_parent_tools(
         },
     )
     .await?;
+    let mcp_requests_before = mcp
+        .received_requests()
+        .await
+        .expect("parent MCP requests")
+        .len();
     let response = sample(
         &mut client,
         ThreadSampleParams {
@@ -1180,6 +1200,15 @@ async fn sample_blocks_mcp_execution_without_changing_parent_tools(
         (response.text, response.response_id),
         (None, "sample-tool".to_string())
     );
+    if disable_mcp {
+        assert_eq!(
+            mcp.received_requests()
+                .await
+                .expect("sample MCP requests")
+                .len(),
+            mcp_requests_before
+        );
+    }
     let fork_id = client
         .send_thread_fork_request(ThreadForkParams {
             thread_id: parent_id,
@@ -1208,7 +1237,18 @@ async fn sample_blocks_mcp_execution_without_changing_parent_tools(
     assert!(!sample_input[prefix.len()..].iter().any(|item| {
         item["type"] == "additional_tools" || item.to_string().contains("no longer available")
     }));
-    assert_eq!(sample, comparable_request(requests[3].body_json()));
+    if !disable_mcp || (incremental_tools && responses_lite) {
+        assert_eq!(sample, comparable_request(requests[3].body_json()));
+    }
+    if disable_mcp {
+        let parent_body = requests[1].body_json();
+        let sample_body = requests[2].body_json();
+        let parent_input = parent_body["input"].as_array().expect("parent input");
+        assert_eq!(
+            &sample_body["input"].as_array().expect("sample input")[..parent_input.len()],
+            parent_input
+        );
+    }
     assert_eq!(
         requests[2].body_json()["tools"],
         requests[1].body_json()["tools"]
@@ -1546,8 +1586,15 @@ async fn sample_effort_respects_configured_model_capability(custom_provider: boo
     } else {
         EffortUpdates::Unsupported
     };
-    let mut client =
-        client_with_effort_updates(&home, &server, /*overrides*/ true, effort_updates, "").await?;
+    let mut client = client_with_effort_updates(
+        &home,
+        &server,
+        /*overrides*/ true,
+        effort_updates,
+        /*responses_lite*/ true,
+        "",
+    )
+    .await?;
     let overrides = if custom_provider {
         json!({"model_providers.mock_provider.name":"Another provider"})
     } else {

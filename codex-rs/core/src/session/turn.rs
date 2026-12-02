@@ -3128,7 +3128,13 @@ async fn try_run_sampling_request(
         step_context.settings.model_info.slug.as_str(),
         turn_context.provider.info().name.as_str(),
     );
-    if client_session.inference_tools_changed(&step_context.tool_router.model_visible_specs()) {
+    // codeks 0051: retain the declarations actually used by this generation.
+    if client_session.inference_tools_changed(
+        &turn_context.sub_id,
+        &step_context.settings.model_info.slug,
+        &step_context.tool_router.model_visible_specs(),
+        &prompt.tools,
+    ) {
         turn_context.turn_timing_state.record_tools_change();
     }
     // Do not enter this span: overlapping tools must not retain it past sampling.

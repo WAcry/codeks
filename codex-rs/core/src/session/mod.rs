@@ -5110,7 +5110,11 @@ impl Session {
     }
 
     fn preserve_parent_tool_declarations(&self) -> bool {
-        // Only prediction forks and thread/sample set this marker when they disable MCP.
+        // codeks 0051: only trust a sample catalog captured for its exact source request.
+        if let Some(policy) = &self.services.model_client.sample_mcp {
+            return policy.parent.is_some();
+        }
+        // Prediction forks can retain declarations from their inherited history.
         self.enabled(Feature::PredictionPreserveParentTools)
             && self
                 .services

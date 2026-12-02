@@ -1914,6 +1914,8 @@ impl Session {
                 workspace_routing.as_ref().clone(),
                 extensions.model_request_contributors().to_vec(),
             )
+            // codeks 0051: install a sample's read-only declarations before inference.
+            .with_sample_mcp(thread_extension_data.get::<crate::client::sample_tools::SampleMcpPolicy>())
             .with_budget_policy(budget_policy.clone())
             .with_executed_tool_calls(executed_tool_calls.clone())
             .with_restored_history(matches!(

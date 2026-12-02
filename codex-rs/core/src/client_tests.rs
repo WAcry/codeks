@@ -2978,9 +2978,34 @@ async fn inference_tools_changes_follow_full_specs_across_turns() {
             .map(ToolSpec::Function)
             .collect::<Arc<[_]>>();
         assert_eq!(
-            session.inference_tools_changed(&specs),
+            // codeks 0051: preserve tool-change telemetry with a request-scoped catalog.
+            session.inference_tools_changed("turn", "model", &specs, &specs),
             expected,
             "step {index}"
         );
     }
+}
+
+// codeks 0051: only the same model and source turn can reuse its actual request declarations.
+#[tokio::test]
+async fn sample_mcp_declarations_require_a_matching_source_request() {
+    let client = test_model_client(SessionSource::Cli);
+    assert!(client.sample_mcp_policy("turn", "model").parent.is_none());
+    let visible: Arc<[ToolSpec]> = Arc::from([]);
+    let declared: Arc<[ToolSpec]> = Arc::from([ToolSpec::WebSearch {
+        external_web_access: None,
+        indexed_web_access: None,
+        filters: None,
+        user_location: None,
+        search_context_size: None,
+        search_content_types: None,
+    }]);
+    client
+        .new_session()
+        .inference_tools_changed("turn", "model", &visible, &declared);
+    assert!(client.sample_mcp_policy("other", "model").parent.is_none());
+    assert!(client.sample_mcp_policy("turn", "other").parent.is_none());
+    let parent = client.sample_mcp_policy("turn", "model").parent.unwrap();
+    assert_eq!(parent.source_thread_id, client.state.thread_id);
+    assert_eq!(parent.tools, declared);
 }

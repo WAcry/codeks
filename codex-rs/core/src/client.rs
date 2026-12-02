@@ -25,6 +25,9 @@
 //! WebSocket prewarm is treated as the first websocket connection attempt for a turn. If it
 //! fails, normal stream retry/fallback logic handles recovery on the same turn.
 
+// codeks 0051: retain the parent declarations for same-model samples.
+pub(crate) mod sample_tools;
+
 use codex_login::AuthOwner;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -103,7 +106,6 @@ use codex_protocol::protocol::SubAgentSource;
 use codex_protocol::protocol::W3cTraceContext;
 use codex_rollout_trace::InferenceTraceAttempt;
 use codex_rollout_trace::InferenceTraceContext;
-use codex_tools::ToolSpec;
 use codex_tools::create_tools_json_for_responses_lite;
 use codex_tools::create_tools_raw_json_for_responses_api;
 use eventsource_stream::Event;
@@ -228,7 +230,8 @@ struct ModelClientState {
     agent_identity_session_fallback: AgentIdentitySessionFallback,
     cached_websocket_session: StdMutex<WebsocketSession>,
     /// Last full tool list used for sampling, retained across turns and connection resets.
-    last_inference_tools: StdMutex<Option<Arc<[ToolSpec]>>>,
+    // codeks 0051: also identify the request and its actual tool declarations.
+    last_inference_tools: StdMutex<Option<sample_tools::InferenceTools>>,
 }
 
 impl std::fmt::Debug for ModelClientState {
@@ -355,6 +358,8 @@ impl RequestRouteTelemetry {
 #[derive(Debug, Clone)]
 pub struct ModelClient {
     state: Arc<ModelClientState>,
+    // codeks 0051: match source declarations and content-derived request IDs on a sample.
+    pub(crate) sample_mcp: Option<Arc<sample_tools::SampleMcpPolicy>>,
     agent_identity_policy: AgentIdentityAuthPolicy,
     prompt_cache_key_policy: PromptCacheKey,
     session_id_override: Option<String>,
@@ -710,6 +715,8 @@ impl ModelClient {
             codex_responses_headers: None,
             event_sender: None,
             http_client_factory,
+            // codeks 0051: ordinary clients use their own tools and request IDs.
+            sample_mcp: None,
             restored_history: false,
             request_contributors,
             budget_policy: None,
@@ -1264,11 +1271,19 @@ impl ModelClient {
             });
         }
         let is_openai = self.state.provider.info().is_openai();
-        let request_ids = self.state.context_ids.request_ids(self.state.thread_id);
+        // codeks 0051: only transient prefix items reuse the sampled source's ID namespace.
+        let (prefix_thread, declarations) = self
+            .sample_mcp
+            .as_ref()
+            .and_then(|policy| policy.parent.as_ref())
+            .map_or((self.state.thread_id, &prompt.tools), |parent| {
+                (parent.source_thread_id, &parent.tools)
+            });
+        let request_ids = self.state.context_ids.request_ids(prefix_thread);
         let mut prefix = Vec::new();
         let tools = if model_info.use_responses_lite {
-            if !prompt.tools.is_empty() {
-                let tools = create_tools_json_for_responses_lite(prompt.tools.iter())?;
+            if !declarations.is_empty() {
+                let tools = create_tools_json_for_responses_lite(declarations.iter())?;
                 prefix.push(ResponseItem::AdditionalTools {
                     id: Some(request_ids.id_by_content("at", &serde_json::to_vec(&tools)?)),
                     role: "developer".to_string(),
@@ -1277,7 +1292,7 @@ impl ModelClient {
             }
             None
         } else {
-            Some(create_tools_raw_json_for_responses_api(&prompt.tools)?.into())
+            Some(create_tools_raw_json_for_responses_api(declarations)?.into())
         };
         if !prompt.base_instructions.text.is_empty() {
             let mut instructions = ContextualUserFragment::into(BaseInstructionsFragment(
@@ -1725,19 +1740,6 @@ impl Drop for ModelClientSession {
         let websocket_session = std::mem::take(&mut self.websocket_session);
         self.client
             .store_cached_websocket_session(websocket_session);
-    }
-}
-
-impl ModelClientSession {
-    pub(crate) fn inference_tools_changed(&self, tools: &Arc<[ToolSpec]>) -> bool {
-        let previous = self
-            .client
-            .state
-            .last_inference_tools
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .replace(Arc::clone(tools));
-        previous.is_some_and(|previous| previous != *tools)
     }
 }
 

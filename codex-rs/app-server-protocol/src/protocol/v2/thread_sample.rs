@@ -34,7 +34,8 @@ pub struct ThreadSampleParams {
     /// Optional metadata to enrich Codex's ResponsesAPI turn metadata.
     #[ts(optional = nullable)]
     pub responsesapi_client_metadata: Option<HashMap<String, String>>,
-    /// Disable MCP servers when the inherited window uses incremental tools on Responses Lite.
+    // codeks 0051: disable MCP independently of the model and tool layout.
+    /// Disable MCP servers in this sample. A matching parent request can supply its tool declarations.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disable_mcp: bool,
     /// Override upstream interruption on cancellation for this sample; otherwise inherit the parent.

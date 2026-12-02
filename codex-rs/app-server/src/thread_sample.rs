@@ -208,15 +208,13 @@ impl SampleTask {
         options
             .thread_extension_init
             .insert(codex_core::compact::AutoCompactionDisabled);
-        if params.disable_mcp
-            && model.use_responses_lite
-            && parent_history
-                .items()
-                .any(|item| matches!(item, ResponseItem::AdditionalTools { .. }))
-        {
-            options
-                .thread_extension_init
-                .insert(codex_core::McpServersDisabled);
+        // codeks 0051: apply the sample-only MCP policy to every model and tool layout.
+        if params.disable_mcp {
+            parent.disable_sample_mcp(
+                &mut options.thread_extension_init,
+                &params.expected_turn_id,
+                &model.slug,
+            );
         }
         options.thread_extension_init.insert(SampleThread);
         // codeks 0050: use the same catalog policy as the child session.
