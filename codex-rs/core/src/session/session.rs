@@ -1878,8 +1878,10 @@ impl Session {
                     session_configuration.thread_source.as_ref(),
                     Some(ThreadSource::Feature(feature)) if feature == "thread_title"
                 );
-            let reasoning_effort_override_enabled =
-                config.features.enabled(Feature::ReasoningEffortOverride) && !title_request;
+            // codeks 0050: use the session's catalog authority for update injection and replay.
+            let reasoning_effort_override_enabled = config.features.enabled(Feature::ReasoningEffortOverride)
+                && config.allows_catalog_effort_updates()
+                && !title_request;
             let model_client = ModelClient::new(
                 Arc::clone(&session_configuration.provider),
                 if config.features.enabled(Feature::UseAgentIdentity) {

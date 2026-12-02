@@ -1236,7 +1236,10 @@ impl OverrideUnavailable {
                     .expect("disable overrides");
             }),
             Self::NonOpenAiProvider => override_builder().with_config(|config| {
+                // codeks 0050: a bundled model's capability does not opt in a custom provider.
                 config.model_provider.name = "unsupported provider".into();
+                config.model_catalog = None;
+                config.model = Some("gpt-6.2-sol".into());
             }),
             Self::ModelUnsupported => {
                 override_builder().with_model_info_override("gpt-5.4", |model| {

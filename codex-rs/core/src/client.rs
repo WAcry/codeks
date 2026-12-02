@@ -734,9 +734,8 @@ impl ModelClient {
     }
 
     pub(crate) fn reasoning_effort_override_enabled(&self, model_info: &ModelInfo) -> bool {
-        self.state.reasoning_effort_override_enabled
-            && self.state.provider.info().is_openai()
-            && model_info.supports_reasoning_effort_updates
+        // codeks 0050: the session gate already accounts for the provider's catalog.
+        self.state.reasoning_effort_override_enabled && model_info.supports_reasoning_effort_updates
     }
 
     pub(crate) fn with_restored_history(mut self, restored_history: bool) -> Self {

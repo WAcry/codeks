@@ -1887,6 +1887,13 @@ impl Config {
         workspace_roots
     }
 
+    // codeks 0050: a custom provider can declare effort updates in its HTTP or static catalog.
+    pub fn allows_catalog_effort_updates(&self) -> bool {
+        self.model_provider.is_openai()
+            || self.model_provider.model_catalog_url.is_some()
+            || self.model_catalog.is_some()
+    }
+
     pub fn to_models_manager_config(&self) -> ModelsManagerConfig {
         ModelsManagerConfig {
             model_context_window: self.model_context_window,

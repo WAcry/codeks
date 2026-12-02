@@ -219,8 +219,10 @@ impl SampleTask {
                 .insert(codex_core::McpServersDisabled);
         }
         options.thread_extension_init.insert(SampleThread);
+        // codeks 0050: use the same catalog policy as the child session.
         let effort = params.effort.filter(|_| {
-            model.supports_reasoning_effort_updates && options.config.model_provider.is_openai()
+            model.supports_reasoning_effort_updates
+                && options.config.allows_catalog_effort_updates()
         });
         options.session_source = Some(SessionSource::Custom("thread_sample".to_string()));
         options.thread_source = Some(
