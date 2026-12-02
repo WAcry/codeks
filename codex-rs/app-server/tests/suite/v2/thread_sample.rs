@@ -1527,9 +1527,10 @@ async fn sample_uses_the_parent_catalog_after_a_default_provider_switch() -> Res
         .with_provider_config(&format!(
             "env_key = 'TEST_CATALOG_KEY'\nmodel_catalog_url = '{alpha_url}/v1/models'"
         ))
+        // codeks 0050: exercise a custom provider advertising support over HTTP.
         .with_extra_config(&format!(
             r#"[model_providers.beta]
-name = "OpenAI"
+name = "Beta"
 base_url = "{beta_url}/v1"
 model_catalog_url = "{beta_url}/v1/models"
 env_key = "TEST_CATALOG_KEY""#
@@ -1578,12 +1579,11 @@ env_key = "TEST_CATALOG_KEY""#
     Ok(())
 }
 
+// codeks 0050: a custom provider's configured catalog can opt in.
 #[test_case(false; "unsupported model")]
-#[test_case(true; "unsupported provider")]
+#[test_case(true; "custom provider with a capable model")]
 #[tokio::test]
-async fn unsupported_effort_updates_keep_inherited_effort(
-    unsupported_provider: bool,
-) -> Result<()> {
+async fn sample_effort_respects_configured_model_capability(custom_provider: bool) -> Result<()> {
     let server = responses::start_mock_server().await;
     let mock = responses::mount_sse_sequence(
         &server,
@@ -1598,14 +1598,14 @@ async fn unsupported_effort_updates_keep_inherited_effort(
     )
     .await;
     let home = TempDir::new()?;
-    let effort_updates = if unsupported_provider {
+    let effort_updates = if custom_provider {
         EffortUpdates::Supported
     } else {
         EffortUpdates::Unsupported
     };
     let mut client =
         client_with_effort_updates(&home, &server, /*overrides*/ true, effort_updates, "").await?;
-    let overrides = if unsupported_provider {
+    let overrides = if custom_provider {
         json!({"model_providers.mock_provider.name":"Another provider"})
     } else {
         json!({})
@@ -1645,11 +1645,13 @@ async fn unsupported_effort_updates_keep_inherited_effort(
         requests[1].body_json()["reasoning"],
         requests[0].body_json()["reasoning"]
     );
-    assert!(
-        !requests[1]
-            .input()
-            .iter()
-            .any(|item| item["type"] == "configuration_update")
+    // codeks 0050: request-level effort stays pinned while the sample selects its own effort.
+    let updates = requests[1].inputs_of_type("configuration_update");
+    assert_eq!(
+        updates
+            .last()
+            .and_then(|item| item["reasoning"]["effort"].as_str()),
+        custom_provider.then_some("medium"),
     );
     Ok(())
 }

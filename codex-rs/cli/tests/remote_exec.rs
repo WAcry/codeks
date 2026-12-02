@@ -40,6 +40,8 @@ async fn remote_exec_forwards_model_and_effort_and_preserves_omitted_settings() 
         .map(|slug| {
             let mut model = template.clone();
             model.slug = slug.to_string();
+            // codeks 0050: exercise both request-level and cache-preserving effort changes.
+            model.supports_reasoning_effort_updates = slug == "gpt-5.2";
             model.model_messages = Some(codex_protocol::openai_models::ModelMessages {
                 instructions_template: Some(format!("Base instructions for {slug}").into()),
                 ..Default::default()
@@ -191,8 +193,25 @@ async fn remote_exec_forwards_model_and_effort_and_preserves_omitted_settings() 
             .last()
             .context("missing inference request")?
             .body_json()?;
+        // codeks 0050: the latest effort update applies on top of the pinned request effort.
+        let request_effort = &body["reasoning"]["effort"];
+        let updated_effort = body["input"]
+            .as_array()
+            .context("missing inference input")?
+            .iter()
+            .rev()
+            .find(|item| {
+                item["type"] == "configuration_update" && item["reasoning"]["effort"].is_string()
+            })
+            .map(|item| &item["reasoning"]["effort"]);
+        let expected_request_effort = if expected_model == "gpt-5.2" {
+            "high"
+        } else {
+            expected_effort
+        };
+        assert_eq!(request_effort, expected_request_effort);
         assert_eq!(
-            json!({"model": body["model"], "effort": body["reasoning"]["effort"]}),
+            json!({"model": body["model"], "effort": updated_effort.unwrap_or(request_effort)}),
             json!({"model": expected_model, "effort": expected_effort})
         );
     }
