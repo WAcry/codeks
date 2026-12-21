@@ -77,14 +77,18 @@ pub(crate) struct EnvironmentsState {
 }
 
 impl EnvironmentsState {
-    /// The legacy prompt has one shared policy and marks its owner. Choose by ID
-    /// so input order cannot change the display. This never selects an executor.
+    /// The legacy prompt has one shared policy and marks its owner.
+    /// This never selects an executor.
     pub(crate) fn legacy_display_environment(
         snapshot: &TurnEnvironmentSnapshot,
     ) -> Option<&TurnEnvironment> {
-        snapshot
-            .turn_environments()
-            .min_by_key(|env| &env.selection.environment_id)
+        // codeks 0052: reserve the shared policy for the host, even while it starts.
+        match snapshot.resolve_env(Some(codex_exec_server::LOCAL_ENVIRONMENT_ID)) {
+            Err(crate::environment_selection::ResolveEnvError::NotSelected(_)) => snapshot
+                .turn_environments()
+                .min_by_key(|env| &env.selection.environment_id),
+            local => local.ok(),
+        }
     }
 
     pub(crate) async fn from_turn_context_with_environments(
@@ -895,6 +899,11 @@ mod tests;
 #[cfg(test)]
 #[path = "environment_render_tests.rs"]
 mod render_tests;
+
+// codeks 0052: cover executor IDs that sort before the host.
+#[cfg(test)]
+#[path = "local_environment_context_tests.rs"]
+mod local_environment_context_tests;
 
 pub(crate) fn format_agent_paths(paths: impl Iterator<Item = AgentPath>) -> String {
     const MAX_AGENTS: usize = 8;
