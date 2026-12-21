@@ -201,7 +201,8 @@ impl Session {
         let mut registrations = Vec::new();
         for selected in environments.turn_environments() {
             let environment = selected.environment();
-            if !environment.is_remote() {
+            // codeks 0053: re-evaluate at task boundaries, including after a previous publication.
+            if !environment.is_remote() || !environment.discovery_enabled() {
                 continue;
             }
 

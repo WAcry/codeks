@@ -737,6 +737,8 @@ fn optional_environment_value(name: &str) -> Option<String> {
 /// paths used by filesystem helpers.
 #[derive(Clone)]
 pub struct Environment {
+    // codeks 0053: share the registration's discovery policy with existing attachments.
+    discovery_enabled: Arc<std::sync::atomic::AtomicBool>,
     skills: ScopedSkillsConfig,
     remote_client: Option<LazyRemoteExecServerClient>,
     ready_info: Arc<ArcSwapOption<EnvironmentReadyInfo>>,
@@ -756,6 +758,8 @@ impl Environment {
     /// Builds a test-only local environment without configured sandbox helper paths.
     pub fn default_for_tests() -> Self {
         Self {
+            // codeks 0053: registration defaults preserve upstream discovery.
+            discovery_enabled: Arc::new(true.into()),
             remote_client: None,
             skills: ScopedSkillsConfig::default(),
             ready_info: Arc::new(ArcSwapOption::empty()),
@@ -838,6 +842,8 @@ impl Environment {
         http_client_factory: HttpClientFactory,
     ) -> Self {
         Self {
+            // codeks 0053: host capabilities remain available.
+            discovery_enabled: Arc::new(true.into()),
             remote_client: None,
             skills: ScopedSkillsConfig::default(),
             ready_info: Arc::new(ArcSwapOption::empty()),
@@ -875,6 +881,8 @@ impl Environment {
             Arc::new(RemoteFileSystem::new(client.clone()));
 
         Self {
+            // codeks 0053: opt out per registration, independently of connection recovery.
+            discovery_enabled: Arc::new(true.into()),
             remote_client: Some(client.clone()),
             skills,
             ready_info: Arc::new(ArcSwapOption::empty()),
@@ -895,6 +903,17 @@ impl Environment {
 
     pub fn is_remote(&self) -> bool {
         self.remote_client.is_some()
+    }
+
+    // codeks 0053: changing discovery never replaces a connection or its workspace.
+    pub fn discovery_enabled(&self) -> bool {
+        self.discovery_enabled
+            .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    pub fn set_discovery_enabled(&self, enabled: bool) {
+        self.discovery_enabled
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn apply_error_report(
