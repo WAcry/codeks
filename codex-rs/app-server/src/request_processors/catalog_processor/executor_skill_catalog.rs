@@ -93,6 +93,10 @@ impl CatalogRequestProcessor {
             .ok_or_else(|| format!("unknown environment id `{}`", selection.environment_id))?;
         let cwd = PathUri::try_from(selection.cwd.clone()).map_err(|error| error.to_string())?;
         if environment.is_remote() {
+            // codeks 0053: match turn discovery without contacting an excluded executor.
+            if !environment.discovery_enabled() {
+                return Ok((SkillCatalog::default(), false));
+            }
             // Inventory is metadata only. Runtime applies its current sandbox again when
             // selecting and reading skills; this query never activates a thread or plugin.
             let inventory = tokio::time::timeout(

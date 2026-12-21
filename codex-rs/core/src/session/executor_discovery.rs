@@ -39,6 +39,10 @@ impl ExecutorDiscovery {
     }
 
     pub(crate) async fn prewarm(&self, selected: &TurnEnvironment) {
+        // codeks 0053: an execution-only attachment has no inventory to prepare.
+        if !selected.environment().discovery_enabled() {
+            return;
+        }
         let prewarm = async {
             let Ok(info) = selected.environment().info().await else {
                 tracing::warn!(
@@ -134,7 +138,8 @@ impl Session {
         let mut snapshots = Vec::new();
         let mut skipped_incompatible_executor = false;
         for selected in environments.turn_environments() {
-            if !selected.environment().is_remote() {
+            // codeks 0053: omit cached inventories too, including executor plugins.
+            if !selected.environment().is_remote() || !selected.environment().discovery_enabled() {
                 continue;
             }
             let environment_id = &selected.selection.environment_id;

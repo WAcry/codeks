@@ -135,6 +135,10 @@ impl EnvironmentManager {
                             Some(None) => return None,
                             None => (Arc::clone(environments.get(environment_id)?), false),
                         };
+                    // codeks 0053: older executors can still supply selected roots without V2.
+                    if !environment.discovery_enabled() {
+                        return None;
+                    }
                     Some((
                         ResolvedSelectedCapabilityRoot {
                             selected_root: selected_root.clone(),

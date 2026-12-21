@@ -71,6 +71,10 @@ use url::Url;
 #[path = "executor_mcp_config_tests.rs"]
 mod executor_config;
 
+// codeks 0053: verify policy changes on the same executor and loaded thread.
+#[path = "executor_discovery_setting_tests.rs"]
+mod executor_discovery_setting;
+
 const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(20);
 const EXECUTOR_HTTP_MCP_URL: &str = "http://executor-only.invalid/mcp";
 const HTTP_MCP_SERVER_NAME: &str = "executor_http";
