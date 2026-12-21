@@ -1398,6 +1398,14 @@ client_request_definitions! {
         serialization: global("environment"),
         response: v2::EnvironmentAddResponse,
     },
+    // codeks 0053: change the discovery policy while preserving the executor session.
+    #[experimental("environment/setDiscovery")]
+    /// Enable or disable automatic skill, plugin and MCP discovery on a remote environment.
+    EnvironmentSetDiscovery => "environment/setDiscovery" {
+        params: v2::EnvironmentSetDiscoveryParams,
+        serialization: global("environment"),
+        response: v2::EnvironmentSetDiscoveryResponse,
+    },
     #[experimental("environment/info")]
     /// Reads information from a configured execution environment.
     EnvironmentInfo => "environment/info" {

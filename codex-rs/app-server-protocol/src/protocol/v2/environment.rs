@@ -61,6 +61,21 @@ pub struct EnvironmentAddParams {
 #[ts(export_to = "v2/")]
 pub struct EnvironmentAddResponse {}
 
+// codeks 0053: configure discovery on a registered executor without replacing it.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export_to = "v2/")]
+pub struct EnvironmentSetDiscoveryParams {
+    pub environment_id: String,
+    /// Discover executor skills, plugins and MCP servers. Defaults to true on registration.
+    pub enabled: bool,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export_to = "v2/")]
+pub struct EnvironmentSetDiscoveryResponse {}
+
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, JsonSchema, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export_to = "v2/")]

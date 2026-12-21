@@ -1363,6 +1363,10 @@ impl MessageProcessor {
             ClientRequest::EnvironmentAdd { params, .. } => {
                 self.environment_processor.environment_add(params).await
             }
+            // codeks 0053: apply discovery settings to the live registration.
+            ClientRequest::EnvironmentSetDiscovery { params, .. } => {
+                self.environment_processor.environment_set_discovery(params)
+            }
             ClientRequest::EnvironmentInfo { params, .. } => {
                 self.environment_processor.environment_info(params).await
             }

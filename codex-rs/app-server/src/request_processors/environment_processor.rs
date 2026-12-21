@@ -50,6 +50,27 @@ impl EnvironmentRequestProcessor {
         Ok(Some(EnvironmentAddResponse {}.into()))
     }
 
+    // codeks 0053: exec-server connections stay usable for commands and files.
+    pub(crate) fn environment_set_discovery(
+        &self,
+        params: codex_app_server_protocol::EnvironmentSetDiscoveryParams,
+    ) -> Result<Option<ClientResponsePayload>, JSONRPCErrorError> {
+        let environment_id = params.environment_id;
+        let environment = self
+            .environment_manager
+            .get_environment(&environment_id)
+            .ok_or_else(|| invalid_request(format!("unknown environment id `{environment_id}`")))?;
+        if !environment.is_remote() {
+            return Err(invalid_request(
+                "discovery settings require a remote environment",
+            ));
+        }
+        environment.set_discovery_enabled(params.enabled);
+        Ok(Some(
+            codex_app_server_protocol::EnvironmentSetDiscoveryResponse {}.into(),
+        ))
+    }
+
     pub(crate) async fn environment_info(
         &self,
         params: EnvironmentInfoParams,
