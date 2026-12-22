@@ -85,7 +85,9 @@ pub(crate) fn skill_tools(
         .map(|metrics| Arc::clone(metrics.as_ref()));
     let model = step_store.get::<ModelInfo>();
     let exposure = if model.as_ref().is_some_and(|model| {
-        model.defer_skill_tools == Some(true)
+        // codeks 0054: let a host defer the skill schemas across providers.
+        (model.defer_skill_tools == Some(true)
+            || std::env::var("CODEKS_DEFER_SKILL_TOOLS").as_deref() == Ok("1"))
             && (model.supports_search_tool
                 || matches!(
                     model.tool_mode,
