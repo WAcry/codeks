@@ -75,6 +75,10 @@ mod executor_config;
 #[path = "executor_discovery_setting_tests.rs"]
 mod executor_discovery_setting;
 
+// codeks 0055: reuse the executor fixtures to check when multi-environment tools appear.
+#[path = "codeks_idle_remote_tools_tests.rs"]
+mod idle_remote_tools;
+
 const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(20);
 const EXECUTOR_HTTP_MCP_URL: &str = "http://executor-only.invalid/mcp";
 const HTTP_MCP_SERVER_NAME: &str = "executor_http";

@@ -1617,7 +1617,10 @@ fn add_core_utility_tools(
         registry.add(PlanHandler);
     }
 
-    if features.enabled(Feature::DeferredExecutor) {
+    // codeks 0055: a host can hide this until an environment could need waiting.
+    if features.enabled(Feature::DeferredExecutor)
+        && crate::codeks_remote_tools::wait_for_environment_needed(context.environments)
+    {
         registry.add(WaitForEnvironmentHandler::new(
             context.wait_for_environment_tool_config.map(Arc::as_ref),
             id_only_context,
