@@ -505,7 +505,11 @@ impl Session {
                 && turn_context
                     .config
                     .features
-                    .enabled(Feature::DeferredExecutor),
+                    .enabled(Feature::DeferredExecutor)
+                // codeks 0055: keep the guidance aligned with the tool.
+                && crate::codeks_remote_tools::wait_for_environment_needed(
+                    &step_context.environments,
+                ),
         ));
         // Guidance only needs one enabled app. Avoid constructing and sorting the
         // full display catalog on every sampling step.

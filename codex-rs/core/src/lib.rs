@@ -100,6 +100,8 @@ mod agent_communication;
 pub use agent_communication::PendingAgentMessage;
 mod attestation;
 mod code_mode_host;
+// codeks 0055: hide multi-environment tools until a turn can use them.
+mod codeks_remote_tools;
 mod codex_delegate;
 mod command_canonicalization;
 pub mod config;

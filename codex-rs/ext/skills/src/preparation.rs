@@ -93,8 +93,15 @@ pub(crate) async fn prepare_catalogs(
         .map(|(id, title)| (id.clone(), sanitize_slug(title)))
         .collect();
     set_cloud_prompt_names(&mut catalog.merged, &catalog.cloud_plugin_names);
-    let tools_enabled =
-        discovery_v2 || cloud_enabled || !input.ready_selected_capability_roots.is_empty();
+    // codeks 0055: without a remote source, a host can keep V2 on and hide the skill tools.
+    let hide_idle_tools = std::env::var("CODEKS_HIDE_IDLE_REMOTE_TOOLS").as_deref() == Ok("1")
+        && input
+            .executor_capability_discovery_v2
+            .is_some_and(<[_]>::is_empty)
+        && !cloud_enabled
+        && input.ready_selected_capability_roots.is_empty();
+    let tools_enabled = !hide_idle_tools
+        && (discovery_v2 || cloud_enabled || !input.ready_selected_capability_roots.is_empty());
     // A host-only step can add list and read without changing an existing V1 tool set.
     let host_only = !tools_enabled
         && host_catalog
@@ -103,7 +110,7 @@ pub(crate) async fn prepare_catalogs(
     let host_reads = input
         .step_store
         .get::<crate::HostSkillsRead>()
-        .filter(|_| discovery_v2 || host_only)
+        .filter(|_| !hide_idle_tools && (discovery_v2 || host_only))
         .map(|runtime| HostReads {
             runtime,
             snapshot: HostSkillsSnapshot::for_step(input.step_store, input.turn_store),
