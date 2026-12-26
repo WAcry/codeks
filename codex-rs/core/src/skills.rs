@@ -50,6 +50,13 @@ pub(crate) fn skills_load_input_from_config(
     )
 }
 
+// codeks 0056: host skills belong to the selected local workspace even with other executors.
+fn host_skill_environment(environments: &TurnEnvironmentSnapshot) -> Option<&TurnEnvironment> {
+    environments
+        .local()
+        .or_else(|| environments.resolve_env(/*target*/ None).ok())
+}
+
 /// Pair repository discovery inputs with their captured filesystem owner.
 /// Keep preparation synchronous so it adds no nested startup or resume future.
 pub(crate) fn skills_load_input_for_environments<'a>(
@@ -59,7 +66,8 @@ pub(crate) fn skills_load_input_for_environments<'a>(
     environments: &'a TurnEnvironmentSnapshot,
 ) -> (HostSkillsLoadInput, Option<&'a TurnEnvironment>) {
     // TODO(anp): Discover repository skills in each selected environment using its filesystem.
-    let environment = environments.resolve_env(/*target*/ None).ok();
+    // codeks 0056: use the same repository for startup and step snapshots.
+    let environment = host_skill_environment(environments);
     let workspace = environment.and_then(|environment| {
         environment
             .cwd()
@@ -155,7 +163,8 @@ impl Session {
         let Some(cached) = turn.extension_data.get::<HostSkillDiscovery>() else {
             return turn.skills_snapshot();
         };
-        let environment = environments.resolve_env(/*target*/ None).ok();
+        // codeks 0056: keep the selected host's filesystem and current grants.
+        let environment = host_skill_environment(environments);
         let workspace = environment.and_then(|environment| {
             let cwd = environment.cwd().to_abs_path().ok()?;
             let grants = turn.granted_permissions(&environment.selection.environment_id);

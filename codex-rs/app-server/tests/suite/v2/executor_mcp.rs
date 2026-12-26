@@ -79,6 +79,10 @@ mod executor_discovery_setting;
 #[path = "codeks_idle_remote_tools_tests.rs"]
 mod idle_remote_tools;
 
+// codeks 0056: use the executor fixture to check local project skill injection.
+#[path = "codeks_local_project_skills_tests.rs"]
+mod local_project_skills;
+
 const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(20);
 const EXECUTOR_HTTP_MCP_URL: &str = "http://executor-only.invalid/mcp";
 const HTTP_MCP_SERVER_NAME: &str = "executor_http";
