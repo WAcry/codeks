@@ -95,6 +95,8 @@ mod exec_policy;
 #[cfg(not(target_os = "windows"))]
 mod extension_sandbox;
 mod external_auth;
+// codeks 0057: cache routing across independent fork sessions.
+mod fork_cache;
 mod fork_thread;
 mod gcp;
 mod git_enrichment;

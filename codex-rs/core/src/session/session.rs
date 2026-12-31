@@ -1062,7 +1062,6 @@ impl Session {
             | InitialHistory::Resumed(_)
             | InitialHistory::Forked(_) => None,
         };
-        let ephemeral_fork_source = fork_source.filter(|_| config.ephemeral);
         let resumed_meta = match &initial_history {
             InitialHistory::Resumed(resumed) => {
                 resumed.history.iter().find_map(|item| match item {
@@ -1466,6 +1465,16 @@ impl Session {
                     version,
                 )?;
             }
+            // codeks 0057: use the refreshed history before starting session services.
+            let fork_cache = if owns_session && !session_configuration.session_source.is_non_root_agent() {
+                let route = super::fork_cache::route(&initial_history, forked_from_id, thread_store.as_ref()).await;
+                let _ = local_agent_runtime.fork_cache.set((session_id, route));
+                route
+            } else if session_configuration.session_source.parent_thread_id().is_some() {
+                super::fork_cache::worker_route(session_id, &local_agent_runtime, thread_store.as_ref()).await
+            } else {
+                None
+            };
             let codex_history::InitialContextIds {
                 context_ids,
                 initial_window_id,
@@ -2099,7 +2108,8 @@ impl Session {
                     &session_configuration.session_source,
                     session_configuration.parent_thread_id,
                 )
-                .or_else(|| ephemeral_fork_source.map(|source| source.to_string())),
+                // codeks 0057: the cache override has no effect on the actual session ID.
+                .or_else(|| fork_cache.map(|source| source.to_string())),
                 tx_event.clone(),
                 &thread_extension_data,
                 crate::cyber_access_program::ApiKeyCyberAccessPrograms::from_config(&config),

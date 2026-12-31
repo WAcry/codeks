@@ -20,7 +20,7 @@ Scenario: The fork excludes the blocked turn and submits the selected rewrite.
 03:message/user:
     Blocked original prompt
 
-## Window 2 (after request 1: input diverged at item 03, settings changed (prompt_cache_key))
+## Window 2 (after request 1: input diverged at item 03)
 -- request 2 (turn) --
 00:message/developer:
     Help the user.

@@ -273,6 +273,8 @@ pub(crate) use executor_discovery::ExecutorDiscovery;
 pub(crate) use executor_discovery::SkipExecutorCapabilityDiscovery;
 mod extension_interruption;
 pub(crate) mod extension_metrics;
+// codeks 0057: resolve cache routing separately from session ownership.
+mod fork_cache;
 mod guardian_checkpoint;
 mod handlers;
 pub(crate) mod inject;

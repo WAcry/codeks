@@ -235,6 +235,8 @@ pub(crate) struct LocalAgentRuntime {
     pub(crate) turn_cost: Arc<ArcSwapOption<TurnCost>>,
     /// The user-selected root routing tier, shared by the entire agent tree.
     pub(super) root_service_tier: Arc<ArcSwapOption<String>>,
+    // codeks 0057: share the owner's cache route even if its worker inherits no turns.
+    pub(crate) fork_cache: Arc<OnceLock<(SessionId, Option<SessionId>)>>,
     /// Retains the root's opt-in instruction provider even when the root is unloaded.
     pub(super) shared_thread_instructions_provider:
         Arc<OnceLock<Arc<dyn ThreadInstructionsProvider>>>,
@@ -266,6 +268,8 @@ impl LocalAgentRuntime {
             rollout_budget: Arc::default(),
             turn_cost: Arc::default(),
             root_service_tier: Arc::new(ArcSwapOption::from(None)),
+            // codeks 0057: a new agent tree starts without a bound route.
+            fork_cache: Arc::default(),
             shared_thread_instructions_provider: Arc::default(),
         };
         if let Some(rollout_budget) = rollout_budget {
