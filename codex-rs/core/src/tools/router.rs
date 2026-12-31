@@ -307,6 +307,24 @@ impl ToolRouter {
         &self,
         item: &ResponseItem,
     ) -> Result<Option<ToolCall>, FunctionCallError> {
+        // codeks 0058: a done event can still carry an unfinished client tool item.
+        let status = match item {
+            ResponseItem::FunctionCall { status, .. }
+            | ResponseItem::CustomToolCall { status, .. } => status.as_deref(),
+            ResponseItem::ToolSearchCall {
+                call_id: Some(_),
+                execution,
+                status,
+                ..
+            } if execution == "client" => status.as_deref(),
+            _ => None,
+        };
+        if status.is_some_and(|status| status != "completed") {
+            return Err(FunctionCallError::Fatal(
+                "The provider returned a tool call with a non-completed status. The call was not executed.".to_string(),
+            ));
+        }
+
         match item {
             ResponseItem::FunctionCall {
                 name,
@@ -567,3 +585,8 @@ pub(crate) fn record_registration_metrics(
 #[cfg(test)]
 #[path = "router_tests.rs"]
 mod tests;
+
+// codeks 0058: verify the dispatch boundary independently of the transport.
+#[cfg(test)]
+#[path = "codeks_tool_status_tests.rs"]
+mod codeks_tool_status_tests;
